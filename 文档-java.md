@@ -213,12 +213,16 @@ import java.util.Arrays;
 
 public class Dome01HelloWord {
     public static void main(String[] args) {
-        int[] arr1 = {1, 5, 2, 3, 4};
+        Integer[] arr1 = {1, 5, 2, 3, 4};
 
         System.out.println(Arrays.toString(arr1));
-        Arrays.sort(arr1); // 对数组进行排序, 升序
+        Arrays.sort(arr1, (a, b) -> a - b);
+      	// Arrays.sort(arr1, Comparator.comparing(i -> i)); // 对数组进行排序, 升序
+        // Arrays.sort(arr1, Comparator.comparing(Integer::valueOf)); // 对数组进行排序, 升序
+        // Arrays.sort(arr1, Comparator.comparing((Integer i) -> i).reversed()); // 对数组进行排序, 降序
+        // Arrays.sort(arr1, Comparator.naturalOrder()); // 对数组进行排序, 升序
+        // Arrays.sort(arr1, Comparator.reverseOrder()); // 对数组进行排序, 降序
         System.out.println(Arrays.toString(arr1));
-
     }
 }
 ```
@@ -2452,6 +2456,10 @@ int b = a;      // 自动调用了 a.intValue()
 
 
 
+**数组类型的包装类的父类是 Number；**
+
+
+
 **坑 1：空指针异常（NPE）**
 
 ```java
@@ -3077,8 +3085,6 @@ System.out.println(duration.toMinutes());  // 270 （相差 270 分钟）
 
 
 
-
-
 # 字符串对象
 
 不要在循环内拼接字符串；
@@ -3099,7 +3105,7 @@ String s = new String(b);// s = "abc";
 
 
 
-### length（常用）
+## length
 
 和大多数开发语言一样，字符串长度不可变；
 
@@ -3111,7 +3117,7 @@ System.out.println("字符串长度: " + str.length());
 
 
 
-### 文本块
+## 文本块
 
 **新写法（文本块）**：所见即所得，直接复制粘贴排版。
 
@@ -3128,204 +3134,92 @@ String sql = """
 
 
 
-#### formatted
-
-`String.formatted()` 方法，相当于**TS/JS** 用 `${}` 插值：``Hello ${name}``；
-
-``` java
-String name = "张三";
-int age = 18;
-
-// 用 %s 和 %d 占位，然后用 .formatted() 填入变量
-String json = """
-        {
-            "name": "%s",
-            "age": %d
-        }
-        """.formatted(name, age);
-```
-
-##### 占位符
-
-- **`%s`**：代表这里挖了一个**“字符串坑”**（String）。
-- **`%d`**：代表这里挖了一个**“整数坑”**（Decimal）。
-- **`%f`**：代表这里挖了一个**“小数坑”**（Float）。
-
-
-
-### 强转字符串
-
-#### String.valueOf（常用）
+## 强转字符串
 
 ```java
+/*
+* String.valueOf（常用）
+*/
 String s1 = String.valueOf(123);       // "123"
 String s2 = String.valueOf(true);      // "true"
 String s3 = String.valueOf(3.14);      // "3.14"
 String s4 = String.valueOf(new User()); // 相当于调用 user.toString()
-
 // 遇到 null 非常安全，它会返回字符串 "null"
 String s5 = String.valueOf((Object) null); // "null"
-```
 
 
-
-#### 包装类专属转法
-
-明确是个基本类型，直接调它对应包装类的方法，性能最好：
-
-``` java
+/*
+* 包装类专属转法
+* 明确是个基本类型，直接调它对应包装类的方法，性能最好
+*/ 
 int i = 123;
-String s1 = Integer.toString(i); 
-
+String s1 = Integer.toString(i);
 double d = 3.14;
 String s2 = Double.toString(d); 
-```
 
 
-
-#### 对象的 `toString()`（要防空指针）
-
-```java
+/*
+* toString
+* 在 Java 里：**遇到任何想转字符串的冲动，直接敲 `String.valueOf(x)`**，直接包治百病。
+*/
 User user = new User();
 String s = user.toString(); // 默认返回 类名@哈希码，除非你重写了 toString
-
 User user2 = null;
 String s2 = user2.toString(); // 💥 空指针异常 NullPointerException
 ```
 
-- 在 TS 里：你可能用 `String(x)` 或者 `x.toString()`。
-- 在 Java 里：**遇到任何想转字符串的冲动，直接敲 `String.valueOf(x)`**，直接包治百病。
 
 
-
-### 创建字符串
-
-#### substring（常用）
-
-**左闭右开**（包含起始位置，不包含结束位置）;
-
-Java 的 `substring(start, end)` 和 JS 的 `slice(start, end)` 是一模一样的。
+## 创建
 
 ``` java
-// 输出字符串截取，起始位 0，结束位 5 不包含 5；
-System.out.println("字符串截取: " + str.substring(0, 5));
+String str = "csa";
 
-// 截取文件后缀名
-String fileName = "avatar.png";
-// 找最后一个点的位置
-int dotIndex = fileName.lastIndexOf(".");
-// 从点后面开始截取
-String ext = fileName.substring(dotIndex + 1); // "png"
-
-// 手机号脱敏（隐藏中间四位）
-String phone = "13812345678";
-String prefix = phone.substring(0, 3);  // "138"
-String suffix = phone.substring(7);     // "5678"
-System.out.println(prefix + "****" + suffix); // "138****5678"
-```
-
-
-
-#### 字符串大小写
-
-``` java
-// 输出字符串大写
-System.out.println("字符串大写: " + str.toUpperCase());
-// 输出字符串小写
-System.out.println("字符串小写: " + str.toLowerCase());
-```
-
-不要用 **toLowerCase** 或者 **toUpperCase**转字符串然后去比较，因为会重新创建一个字符串，即使用 `equals` 比较虽然可以，但是比较繁琐，直接用 **equalsIgnoreCase**省事。
-
-
-
-#### replace（常用）
-
-字符串替换
-
-``` java
+/*
+* 字符串替换: replace
+*/ 
 System.out.println("字符串替换: " + str.replace("hello", "hi"));
-```
 
 
-
-#### trim（常用）
-
-``` java
-// 输出字符串去空格
-System.out.println("字符串去空格: " + str.trim());
-```
+/*
+* 字符串去左右空格: trim
+*/ 
+System.out.println(str.trim());
 
 
-
-#### String.join
-
-拼接字符串
-
-``` java
-System.out.println(String.join("111 ", "hello", "world"));
-```
+/*
+* 截取字符串：substring
+* 左闭右开，包含起始位置，不包含结束位置；
+* */
+// 输出字符串截取，起始位 0，结束位 2 不包含 2；
+System.out.println("字符串截取: " + str.substring(0, 2));
 
 
-
-#### String.format
-
-格式化输出，占位符第一个参数。
-
-``` java
+/*
+* String.format：字符串静态方法
+* 格式化输出，占位符第一个参数。
+* */
 System.out.println(String.format("字符串: %s", "str")); // 字符串: str
 System.out.println(String.format("整数: %d", 123)); // 整数: 123
 System.out.println(String.format("浮点数: %f", 123.456)); // 浮点数: 123.456000
 System.out.println(String.format("布尔值: %b", true)); // 布尔值: true
 System.out.println(String.format("空值: %s", null)); // 空值: null
 System.out.println(String.format("空值: %s", "")); // 空值:
+
+
+// 输出字符串大写
+System.out.println("字符串大写: " + str.toUpperCase());
+// 输出字符串小写
+System.out.println("字符串小写: " + str.toLowerCase());
 ```
 
 
 
-### 判断查找
-
-#### startsWith
-
-查找字符串是否以某字符串开始
-
-``` java
-System.out.println("字符串是否以某字符串开始: " + str.startsWith("hello"));
-```
+## equals和hashCode
 
 
 
-#### endsWith
-
-查找字符串是否以某字符串结束
-
-``` java
-System.out.println("字符串是否以某字符串结束: " + str.endsWith("world"));
-```
-
-
-
-#### indexOf（常用）
-
-用来**查找一个字符或子字符串在目标字符串中第一次出现的位置**，如果有返回对应的下标，没有则返回-1。
-
-JS 的 `str.indexOf()` 和 Java 的 `str.indexOf()` 行为一模一样，找不到都是返回 `-1`。
-
-在 TS/JS 里，我们更喜欢用 `str.includes("abc")` 来判断包不包含。**Java 没有 `includes` 方法**，对应的替代方案是 `str.contains("abc")`（返回 boolean）。
-
-
-
-#### contains（常用）
-
-查找字符串是否包含某字符串
-
-``` java
-System.out.println("字符串是否包含某字符串: " + str.contains("hello"));
-```
-
-
-
-#### equals（常用）
+### equals（常用）
 
 java 底层有一个**“字符串常量池”**，字面量 `"hello world"` 会被缓存，`str` 和字面量指向了同一个内存地址。
 
@@ -3339,75 +3233,166 @@ System.out.println("字符串是否相等: " + "hello world".equals(str)); // �
 
 字符串比较永远用 **equals**；
 
+### hashCode
 
+字符串的 hash 值被重写过；
 
-#### equalsIgnoreCase
-
-字符串是否相等忽略大小写
+**哈希值不一样，内容肯定不一样，哈希值一样，内容也有可能一样，如果不一样的时候叫哈希冲突，或者叫哈希碰撞；** 
 
 ``` java
-System.out.println("字符串是否相等忽略大小写: " + str.equalsIgnoreCase("HELLO WORLD"));
+Person person1 = new Person("abc"); // 重写过 hashCode 方法
+Person person2 = new Person("abc"); // 重写过 hashCode 方法
+
+System.out.println(person1.hashCode()); // 96413
+System.out.println(person2.hashCode()); // 96413
+String s3= "abc";
+String s4 = new String("abc"); // 重写过 hashCode 方法
+System.out.println(s3.hashCode()); // 96354
+System.out.println(s4.hashCode()); // 96354
+
+String s1= "通话";
+String s2 = "重地";
+
+System.out.println(s1.hashCode()); // 1179395
+System.out.println(s2.hashCode()); // 1179395
+```
+
+字符串的哈希值计算
+
+``` java
+public static int hashCode(byte[] value) {
+    int h = 0;
+    for (byte v : value) {
+        h = 31 * h + (v & 0xff);
+    }
+    return h;
+}
+// String s = "abc"; -> byte[]{97, 98, 99};
+// 31 质数
+// 31 * 0 + 97 = 97；31 * 97 + 98 = 3105； 31 * 3105 + 99 = 96354；
+// 第一，用 31 是为了“极致的性能”和“相对均匀的分布”；第二，哈希冲突确实无法完全解决，这是数学规律决定的（鸽巢原理）。
 ```
 
 
 
-#### isEmpty（常用）
-
-字符串是否为空字符
-
-```java
-System.out.println("字符串是否为空: " + str.isEmpty());
-```
-
-
-
-#### isBlank（常用）
-
-字符串是否为空白
+## 判断
 
 ``` java
-System.out.println("字符串是否为空白: " + str.isBlank());
+String str = "csa";
+
+/*
+* 查找字符串是否以某字符串开始
+* return: boolean
+* */
+System.out.println(str.startsWith("c"));
+
+
+/*
+* 查找字符串是否以某字符串结束;
+* return: boolean
+* */
+System.out.println(str.endsWith("a"));
+
+
+/*
+* 如果有返回对应的下标，没有则返回-1。
+* return: int
+* */
+System.out.println(str.indexOf("a"));
+
+
+/*
+* 查找字符串是否包含某字符串
+* return: boolean
+* */
+System.out.println(str.contains("s"));
+
+/*
+* 字符串是否为空字符
+* return: boolean
+* */
+System.out.println(str.isEmpty());
+
+
+/*
+ * 字符串是否为空白
+ * return: boolean
+ * */
+System.out.println("".isBlank());
+
+
+/*
+* 不要用 toLowerCase 或者 toUpperCase 转字符串然后去比较，因为会重新创建一个字符串，即使用 `equals` 比较虽然可以，但是比较繁琐，直接用 equalsIgnoreCase 省事。
+*/
+System.out.println("abc".equalsIgnoreCase("abc"));
 ```
 
-
-
-### 转换数组
-
-#### split（常用）
-
-*这和 JS 的 `str.split(',')` 表现完全一致。*
+## 转换
 
 ``` java
-String[] bytes1 = str.split(" ");
-System.out.println(Arrays.toString(bytes1)); // [hello, world]
+String str = "ca";
 
-System.out.println(Arrays.toString("123".split(""))); // [1, 2, 3]
-```
+/*
+* 转 String[]：str.split("")
+* */
+for (String s : str.split("")) {
+    System.out.println(s);
+}
 
-
-
-#### toCharArray
-
-将此字符串转换为新的char数组。
-
-``` java
-char[] char1 = str.toCharArray();
-System.out.println(char1); // 输出字符串的 char 数组, char1 不会输出地址
-
-for (char c : char1) {
+/*
+* 转 char[]：str.toCharArray();
+* */
+for (char c : str.toCharArray()) {
     System.out.println(c);
+    System.out.println(String.valueOf(c)); // 强转 String 类型
+}
+
+/*
+* 转 byte[]：str.getBytes()
+* */
+for (byte b : str.getBytes(StandardCharsets.UTF_8)) {
+    System.out.println(b);
 }
 ```
 
-
-
-#### getBytes
-
-转字符数组
+## 循环
 
 ``` java
-byte[] bytes1 = str.getBytes("UTF-8");
-System.out.println(Arrays.toString(bytes1)); // [104, 101, 108, 108, 111, 32, 119, 111, 114, 108, 100]
+String str = "ca";
+
+/*
+* 第一种方式：str.split("")
+* 优势：代码极简，最像 JS，直接得到 String 数组，完全不需要碰 char。
+* 劣势：性能最差！ split 底层用的是正则表达式，不仅慢，而且每次都会在内存里创建一堆全新的 String 对象。如果字符串长达几万字，内存和 CPU 直接爆炸。
+* 场景：解析个简单的状态字符串
+* */
+for (String s : str.split("")) {
+    // 直接拿 String，最符合人类直觉
+    System.out.println(s);
+}
+
+/*
+* 第二种方式：charAt() 传统下标循环 （底层框架/算法最常用）
+* 优势：性能最高，无敌快。 因为 charAt 直接去底层数组取那个位置的数据，不创建任何新对象，对 CPU 和内存极其友好。
+* 劣势：代码啰嗦，拿到的是基本类型 char。如果非要转 String，还得手动加 String.valueOf(c)，写业务代码会让人觉得烦。
+* 场景：写底层工具类，或者处理超大文本（比如读取一个 10 万字的小说）
+* */
+for (int i = 0; i < str.length(); i++) {
+    char c = str.charAt(i); // 拿到 char
+    String s = String.valueOf(c); // 强转String
+    System.out.println(s);
+}
+
+/*
+* 第三种方式：toCharArray() 配合增强 for （折中方案）
+* 优势：代码比 for (int i...) 看着清爽，因为它是一次性把字符串变成了数组，后续遍历极快。
+* 劣势：内存不够极致。toCharArray() 会直接复制出一份全新的字符数组，如果字符串很大，内存会瞬间翻倍。
+* */
+for (char c : str.toCharArray()) {
+    // 拿到 char
+    String s = String.valueOf(c); // 强转String
+    System.out.println(s);
+}
 ```
 
 
@@ -3422,7 +3407,7 @@ System.out.println(Arrays.toString(bytes1)); // [104, 101, 108, 108, 111, 32, 11
 
 
 
-#### 底层原理（简单版）
+### 底层原理（简单版）
 
 1. **初始容量**：你 `new StringBuilder()` 时，它底层默认创建一个**长度为 16 的字符数组**。
 2. **自动扩容**：当你一直 `append`，16 个格子塞满了，它就会自动扩容（通常是变成原来的 **2倍 + 2**）。它会新建一个大数组，把老数据复制过去，再把新数据加进去。
@@ -3430,11 +3415,9 @@ System.out.println(Arrays.toString(bytes1)); // [104, 101, 108, 108, 111, 32, 11
 
 
 
-### 基本用法
+### 用法
 
 它的核心操作就四个：**加、插、删、反转**。
-
-
 
 **日常定义字符串用 `String`；一旦遇到 `for` 循环拼接，或者要在长串里反复插入/删除，立刻换成 `StringBuilder`。别忘了最后 `.toString()` 转回来。**
 
@@ -3947,23 +3930,23 @@ public static synchronized void method() {
 
 
 
-## 理解 Stream
+## 理解
 *   **集合（List/Set）**：是你的**仓库**，负责把数据存起来。
 *   **Stream 流**：是你的**流水线**，负责对仓库里的数据做各种加工（过滤、转换、排序），最后再装回仓库或算出一个结果。
 
 
 
-## 必须分三步走
+## 严格三步
 
 Stream 的执行极其严格，必须走完这三步：
 
 1.  **获取流**：把仓库打开，放上流水线（`list.stream()`）。
-2.  **中间操作（懒汉）**：各种加工（过滤、映射）。**如果不遇到第 3 步，这些代码根本不会执行！**
-3.  **终结操作（监工）**：一声令下开始干活（遍历、收集），产生最终结果。
+2.  **中间操作（加工）**：各种加工（过滤、映射）。**如果不遇到第 3 步，这些代码根本不会执行！**
+3.  **终结操作（终结）**：一声令下开始干活（遍历、收集），产生最终结果。
 
 
 
-## 创建 Stream 的 2 种常用方式
+## 创建
 
 ```java
 // 1. 从集合创建（最常用）
@@ -3976,92 +3959,110 @@ Stream<String> stream2 = Stream.of("张三", "李四", "王五");
 
 
 
-##  常用的中间操作（流水线加工）
+##  加工
 
 这些方法返回的都是新的 Stream，支持**链式调用**（点 `.` 连下去）。
 
-
-
-### 1. `filter`（过滤）⭐
-
-*   **作用**：留下满足条件的。
-*   **入参**：`Predicate` （`(x) -> boolean`）
-```java
-// 只要姓张的
+``` java
+/*
+* filter 过滤
+* 作用：留下满足条件的。
+*/
 list.stream().filter(name -> name.startsWith("张"))
-```
-
-
-
-### 2. `map`（映射/转换）⭐
-
-*   **作用**：把一种类型变成另一种类型，或者提取对象里的某个属性。
-*   **入参**：`Function` （`(x) -> y`）
-```java
+  
+  
+/*
+* map 映射/转换
+* 作用：把一种类型变成另一种类型，或者提取对象里的某个属性。
+*/
 // 把 User 对象变成 字符串
 list.stream().map(user -> user.getName())
 // 等价于构造器引用
 list.stream().map(User::getName)
-```
+  
+  
+/*
+* distinct 去重
+* 作用：去掉重复元素（底层依赖 `equals` 和 `hashCode`）。
+* 它底层其实也是用 `LinkedHashSet` 实现的。
+*/
+list.stream().distinct();
 
 
-
-### 3. `distinct`（去重）
-
-*   **作用**：去掉重复元素（底层依赖 `equals` 和 `hashCode`）。
-```java
-list.stream().distinct()
-```
-
-
-
-### 4. `sorted`（排序）
-
-*   **作用**：对流中的元素排序。
-```java
+/*
+* sorted 排序
+* 对流中的元素排序。
+*/
 // 默认升序（元素必须实现 Comparable）
-list.stream().sorted()
+ArrayList<Integer> list = new ArrayList<>(List.of(1, 2, 5, 3, 8, 7, 6));
+List<Integer> list1 = list.stream()
+  .sorted(Comparator.comparing(Integer::valueOf))
+  .toList();
 
-// 自定义排序：按 User 的年龄从大到小
-list.stream().sorted((u1, u2) -> u2.getAge() - u1.getAge())
-```
+System.out.println(list1); // 升序
+List<Integer> list2 = list.stream()
+  .sorted(Comparator.comparing((Integer i) -> i).reversed())
+  .toList();
+System.out.println(list2); // 降序
 
 
 
-### 5. `limit(n)` 和 `skip(n)`（分页）
-
-*   **作用**：`limit` 取前 n 个；`skip` 跳过前 n 个。
-```java
+/*
+* limit(n)和skip(n)分页
+* `limit` 取前 n 个；`skip` 跳过前 n 个。
+*/
 // 跳过前 2 个，再取 3 个（相当于取第 3,4,5 条，做分页完美）
 list.stream().skip(2).limit(3)
 ```
 
 
 
-## 常用的终结操作（触发执行）
+## 终结
 
-如果不写终结操作，上面的中间操作全都是白写。
+如果不写终结操作，所有加工操作全都是白写。
 
-
-
-### 1. `collect`（收集）⭐
-
-*   **作用**：把流水线加工完的数据，重新装回集合里。
 ```java
+/*
+* collect：收集
+* 把流水线加工完的数据，重新装回集合里。
+*/
 // 装回 List（Java 8 老写法）
 List<String> result1 = list.stream().filter(...).collect(Collectors.toList());
-
 // 装回 List（Java 16+ 新写法，不可变集合） 不可变集合， 不可变集合， 不可变集合，
 List<String> result2 = list.stream().filter(...).toList();
 // 后面
 result2.add("a"); // 报错
-
 // 装回 Set（去重）
 Set<String> result3 = list.stream().collect(Collectors.toSet());
-
 // 拼成字符串（用逗号隔开）
 String str = list.stream().collect(Collectors.joining(","));
+
+
+/*
+* forEach：遍历
+*/
+list.stream().forEach(name -> System.out.println(name));
+// 等价于方法引用
+list.stream().forEach(System.out::println);
+
+
+/*
+* count：数一数流里剩几个元素。
+*/
+long count = list.stream().filter(name -> name.startsWith("张")).count();
+
+
+/*
+* `anyMatch` / `allMatch`（匹配判断）
+*/
+// 是不是有任意一个姓张的 (相当于 JS 的 some)
+boolean hasZhang = list.stream().anyMatch(name -> name.startsWith("张"));
+
+// 是不是所有人都成年了 (相当于 JS 的 every)
+boolean allAdult = list.stream().allMatch(u -> u.getAge() >= 18);
 ```
+
+#### toList
 
 Java 16 引入 `.toList()` 后的一个核心坑点：**它返回的是一个“不可变（Immutable）”的 List。**
 
@@ -4082,43 +4083,19 @@ list.add("d");
 list.forEach(System.out::println);
 ```
 
+##### 数组也能转 List
 
+方法 `Arrays.asList`的静态方法；
 
-### 2. `forEach`（遍历）
+``` java
+String[] arr = new String[]{"a", "b"};
 
-*   **作用**：挨个处理元素，通常用于打印。
-*   **入参**：`Consumer` （`(x) -> void`）
-```java
-list.stream().forEach(name -> System.out.println(name));
-// 等价于方法引用
-list.stream().forEach(System.out::println);
+List<String> list = Arrays.asList(arr);// 同样只读，不能修改
 ```
 
 
 
-### 3. `count`（计数）
-
-*   **作用**：数一数流里剩几个元素。
-```java
-long count = list.stream().filter(name -> name.startsWith("张")).count();
-```
-
-
-
-### 4. `anyMatch` / `allMatch`（匹配判断）
-
-*   **作用**：返回 `boolean`。
-```java
-// 是不是有任意一个姓张的 (相当于 JS 的 some)
-boolean hasZhang = list.stream().anyMatch(name -> name.startsWith("张"));
-
-// 是不是所有人都成年了 (相当于 JS 的 every)
-boolean allAdult = list.stream().allMatch(u -> u.getAge() >= 18);
-```
-
-
-
-## 三大坑
+## 注意
 
 **坑 1：流是一次性的（消耗品）**
 一个 Stream 被终结操作（如 `forEach` 或 `collect`）消费后，就关闭了。不能再次使用。
@@ -4168,13 +4145,13 @@ List<String> result = userList.stream()
 
 由于集合都是一个一个类，所以集合有强大的方法操作元素；
 
-集合有两类，一个是**单列集合**，元素只有一部分构成；**双列集合**，元素有两部分构造（俗称键值对）；
+集合有两类，一个是**单列集合**，元素只有一部分构成；**双列集合**，元素有两部分构造（俗称**键值对**）；
 
 
 
-## Collection接口
+## 单列集合
 
-：**Collection**是单列集合的顶级接口，是所有集合实现类对象的顶层接口；
+**Collection**是单列集合的顶级接口，是所有集合实现类对象的顶层接口；
 
 ``` java
 Collection<E> 集合名 = new 实现类集合对象<E>();
@@ -4184,15 +4161,13 @@ Collection<E> 集合名 = new 实现类集合对象<E>();
 
 **Collection**的子继承有 **List 接口** 和 **Set 接口**;
 
-
-
 **ArrayList**：
 
 有序，可重，有索引，线程不安全，数据结构是**数组**；
 
 **LinkedList**：
 
-有序，可重，有索引，线程不安全，数据结构是**双线链表**；
+有序，可重，有索引，线程不安全，数据结构是**双向链表**；（有索引是底层实现了 List接口，如果查询 get 本质还是从索引 0 开始）
 
 **Vector**：
 
@@ -4200,75 +4175,21 @@ Collection<E> 集合名 = new 实现类集合对象<E>();
 
 
 
-
-
 **HashSet**：
 
-**无序**，去重，无索引，线程不安全，数据结构是**哈希表**；
+去重，无索引，线程不安全，**无序**，数据结构是**哈希表**；
 
 **LinkHashSet**：
 
-**有序**，去重，无索引，线程不安全，数据结构是**哈希表+双向链表**；
+去重，无索引，线程不安全，**有序**，数据结构是**哈希表+双向链表**；
 
 **TreeSet**：
 
-**排序**，去复，无索引，线程不安全，数据结构是**红黑树**；
+去复，无索引，线程不安全，**排序**，数据结构是**红黑树**；
 
 
 
-
-
-### Collection 的方法
-
-#### add-添加元素
-
-返回**boolean**，表示是否添加成功，一般不用管，除非内存爆了，否则绝大概率不会失败；修改原结构；
-
-``` java
-strList.add("a")
-```
-
-
-
-#### addAll-添加合并
-
-返回**boolean**，修改原结构，A 集合对象扩充 B 集合对象的元素；
-
-``` java
-list1.addAll(list2); 
-```
-
-
-
-#### clear-清空集合
-
-``` java
-list.clear();
-```
-
-
-
-#### remove-删除元素
-
-删除不存在的不会报错；
-
-``` java
-list.remove("元素");
-```
-
-
-
-#### toArray-转数组
-
-``` java
-Object[] array = list.toArray();
-
-for (Object o : array) {
-    System.out.println(o);
-}
-```
-
-
+### Collection 接口方法
 
 #### iterator-迭代器
 
@@ -4284,8 +4205,6 @@ while (iterator.hasNext()) { // hasNext() 判断是否还有下一个元素
     System.out.println(str);
 }
 ```
-
-
 
 ##### 并发修改异常
 
@@ -4329,8 +4248,6 @@ public static void main(String[] args) {
 }
 ```
 
-
-
 ##### 增强for
 
 集合在做循环的时候，java底层实现的就是**迭代器**循环；
@@ -4339,55 +4256,17 @@ public static void main(String[] args) {
 for (String s : list) {
     System.out.println(s);
 }
+
+// 或者
+list.forEach(System.out::println)
 ```
 
-
-
-
-
-#### stream-转流水线
+#### stream-流水线
 
 ``` java
 Stream<String> stream = list.stream();
-
 stream.forEach(System.out::println);
 ```
-
-
-
-#### equals
-
-``` java
-Collection<String> list = new ArrayList<>();
-list.add("a");
-
-Collection<String> list2 = new ArrayList<>();
-list2.add("a");
-
-System.out.println(list.equals(list2)); // true
-```
-
-
-
-#### size-集合长度
-
-``` java
-list.size();
-```
-
-
-
-#### contains-查询元素
-
-返回 boolean，表示是否查到；
-
-``` java
-list.contains("元素");
-```
-
-
-
-
 
 
 
@@ -4399,131 +4278,736 @@ list.contains("元素");
 
 **有序，有索引，可重复，线程不安全，数据结构是数组；**
 
-
-
-
-
-#### 重载-add-指定索引添加元素
-
-可以指定位置，如果索引超出集合长度会报错
+#### 创建
 
 ``` java
 ArrayList<String> list = new ArrayList<>();
-list.add("a");
-list.add("b");
-list.add("c");
-
-list.add(1, "0");
-
-System.out.println(list); // [a, 0, b, c]
 ```
 
-
-
-#### 重载-remove-指定索引删除元素
-
-可以删除指定索引，返回被删除的元素；同样超过集合长度会报错；
+#### 新增
 
 ``` java
-ArrayList<String> list = new ArrayList<>();
+/*
+* add：新增
+* */
 list.add("a");
-list.add("b");
-list.add("c");
 
+
+/*
+* 重载add：指定索引插入元素
+* 指定位置，如果索引超出集合长度会报错
+* */
+list.add(0, "0");
+
+
+/*
+* addAll：合并
+* 修改原结构，A 集合对象扩充 B 集合对象的元素；
+* */
+list.addAll(new ArrayList<>(List.of("1", "2")));
+```
+
+#### 删除
+
+``` java
+/*
+* clear：清空集合
+* */
+list.clear();
+
+
+/*
+* remove：删除
+* */
+list.remove("a");
+
+
+/*
+* removeAll：批量删除
+* */
+list.removeAll(List.of("1"));
+
+/*
+* 重载remove：指定索引删除元素
+* 可以删除指定索引，返回被删除的元素；同样超过集合长度会报错；
+*/
 String removed = list.remove(0);
-
 System.out.println(removed); // a
-
 System.out.println(list); // [b, c]
+// 需要注意，如果要删除指定的元素，那么需要通过包装类的方式装箱
+list.remove(Integer.valueOf(2)); // 删除元素2，必须使用包装类装箱
 ```
 
-
-
-#### set-修改
-
-返回被替换的元素，同时修改；
+#### 修改
 
 ``` java
-List<String> list = new ArrayList<>();
-list.add("a");
-list.add("b");
-list.add("c");
-
+/*
+* set：返回被替换的元素，同时修改；
+*/
 String s = list.set(0, "x"); // 返回被替换的元素
-System.out.println(s); // a,
-
-System.out.println(list); // [x, b, c]
 ```
 
-
-
-#### get-获取
+#### 查询
 
 返回获取的元素；
 
 ``` java
-ArrayList<String> list = new ArrayList<>();
-list.add("a");
-
-System.out.println(list.get(0)); // a
+/*
+* get：返回获取的元素；
+*/
+System.out.println(list.get(0));
 ```
 
-
-
-#### indexOf-查询
-
-返回查询的索引，找不到返回-1；
+#### 判断
 
 ``` java
-ArrayList<String> list = new ArrayList<>();
-list.add("a");
+/*
+* indexOf：返回查询的索引，找不到返回-1；
+*/
+System.out.println(list.indexOf(0));
 
-System.out.println(list.indexOf(0)); // 0
+/*
+* contains：返回 boolean，表示是否查到；
+*/
+list.contains("元素");
 ```
 
-
-
-#### 初始化
-
-``` java
-List<Integer> list = List.of(1, 2, 3);
-
-// 或者
-List<Integer> list = new ArrayList<>(List.of(1, 2, 3));
-
-// 或者是实现类 ArrayList
-ArrayList<Integer> list = new ArrayList<>(List.of(1, 2, 3));
-
-System.out.println(list);
-```
-
-
-
-#### sort-排序
+#### 排序
 
 ``` java
 List<Integer> list = new ArrayList<>(List.of(5, 6, 1, 2, 3));
 
-// list.sort( (a, b) -> a - b); [1, 2, 3, 5, 6] 升序
-list.sort((a, b) -> b - a); // [6, 5, 3, 2, 1]  降序
-
+list.sort((a, b) -> a - b);
+// 或者 lambda 表达式
+// list.sort(Comparator.comparing(i -> i)); 升序
+// list.sort(Comparator.comparing(Integer::valueOf)); 升序
+// list.sort(Comparator.comparing(Integer::valueOf)); 升序
+// 必须指定类型，不然 jvm 不知道, 因为 Integer.valueOf 底层有好多重载的方法
+// list.sort(Comparator.comparing(Integer::valueOf).reversed()); 降序
+// list.sort(Comparator.comparing((Integer i) -> i).reversed()); // 降序
 System.out.println(list);
+
+// 处理纯数字集合，不要用上面的如何方法，上面的方法用来给对象的
+list.sort(Comparator.naturalOrder()); // [1, 2, 3, 5, 6] 升序
+list.sort(Comparator.reverseOrder()); // [6, 5, 3, 2, 1] 降序
 ```
 
 
+
+#### ArrayList实现类
+
+**特点：有序，可重复，有索引，线程不安全，数据结构数组；查询快，增删慢；**
+
+**ArrayList**实现类对象本质是对数组类型的一种扩展；
+
+构造方法，有参构造和无参构造；
+
+``` java
+// 无参构造
+ArrayList<String> list = new ArrayList<>();
+
+list.add("a");
+```
+
+底层
+
+``` java
+public ArrayList() {
+    this.elementData = DEFAULTCAPACITY_EMPTY_ELEMENTDATA; // 数组
+}
+```
+
+**DEFAULTCAPACITY_EMPTY_ELEMENTDATA** 空数组；
+
+**第一次 add 的时候才会创建一个长度为 10 的空数组；**
+
+``` java
+// dome 
+list.add("a");
+
+
+// 底层
+public boolean add(E e) { // e add 的参数
+    modCount++;
+    add(e, elementData, size); // elementData 数组 size 初始化 0 ，每次 add + 1；
+    return true;
+}
+
+private void add(E e, Object[] elementData, int s) {
+    if (s == elementData.length) // s = 0 , 初始化开始 elementData 的长度为 0 ；
+        elementData = grow(); // 
+    elementData[s] = e; // 设置当前索引值；
+    size = s + 1; // 每次 add + 1；
+}
+
+private Object[] grow() {
+    return grow(size + 1); // 初始化，复制一个长度新数组
+}
+
+private Object[] grow(int minCapacity) { // size + 1 = 1；
+    int oldCapacity = elementData.length;
+    if (oldCapacity > 0 || elementData != DEFAULTCAPACITY_EMPTY_ELEMENTDATA) { // 初始化阶段为 false
+        int newCapacity = ArraysSupport.newLength(oldCapacity,
+                minCapacity - oldCapacity, /* minimum growth */
+                oldCapacity >> 1           /* preferred growth */);
+        return elementData = Arrays.copyOf(elementData, newCapacity); // 数组扩容，超过长度，则复制一个新数组，并数组长度扩充为 1.5 倍；
+    } else {
+        return elementData = new Object[Math.max(DEFAULT_CAPACITY, minCapacity)]; // 所以 第一次添加操作 复制数组并设置长度 10 ；
+    }
+}
+
+private static final int DEFAULT_CAPACITY = 10; // 默认 10
+```
+
+1. **`new ArrayList<>()` 时，底层并没有立刻创建长度为 10 的数组。**
+   - *(严谨一点：此时底层是一个名为 `DEFAULTCAPACITY_EMPTY_ELEMENTDATA` 的**空数组**，长度确实为 0。这叫做**懒加载**策略)*。
+2. **只有在第一次执行 `add` 操作时，才会真正分配一个长度为 10 的数组。**
+   - *(严谨一点：是在 `add` 方法的**执行过程中**，准备塞入元素之前，发现数组是空的，就直接扩容到 10)*。
+3. **只有当添加的数据超过当前数组长度时，才会进行长度扩容，每次是原来的 1.5 倍。**
+   - *(严谨一点：源码是 `oldCapacity + (oldCapacity >> 1)`，也就是旧长度 + 旧长度的一半，确实是 1.5 倍。比如 10 变 15，15 变 22)*。
+
+
+
+#### LinkedList实现类
+
+**有序，可重复，无索引，线程不安全，数据结构是双向链表；查询慢，增删快；**
+
+##### 查询首尾
+
+``` java
+System.out.println(list.getFirst()); // 输出链表的头元素
+System.out.println(list.getLast()); // 输出链表的最后一个元素
+```
+
+##### 头部添加
+
+和 js 的 `unshift`，不过没有返回值;如果需要返回值可以用 **push**；
+
+``` java
+public void addFirst(E e);
+list.addFirst("a");
+```
+
+#####  末尾新增
+
+和 js 的 `push`，不过没有返回值;
+
+``` java
+list.addLast("a");
+```
+
+##### 头部删除
+
+和 js 的 `shift`，不过没有返回值; 如果需要返回值可以用 **pop**；
+
+``` java
+list.removeFirst("a");
+```
+
+##### 末尾删除
+
+和 js 的 `pop`，不过没有返回值;
+
+``` java
+list.removeLast("a");
+```
+
+##### push和pop栈的操作
+
+这里是对栈的模拟操作；栈的特性**先进后出**；
+
+**push：**往第一个位置添加， **pop：**往第一位置弹出；
+
+像是 JS 的 `unshift` 和 `shift`（头部操作）；
+
+``` java
+LinkedList<Object> list = new LinkedList<>(List.of(new String[]{"a", "b", "c"}));
+
+list.push("e"); // 添加元素到链表的头位置，并返回 "e"
+
+System.out.println(list); // ["e", "a", "b", "c"]
+ 
+list.pop(); // 移除并返回链表的头元素，并返回 "e"
+
+System.out.println(list); // ["a", "b", "c"]
+```
 
 ### Set接口
 
 **Set接口**实现类有 **HashSet** ，**TreeSet**；**LinkHashSet**类继承的是HashSet；
 
+**日常开发用的：** `HashSet`、`LinkedHashSet`、`TreeSet`，**是的，底层 100% 都是对应的 Map。**
+
+Set 的方法大多数和 List 一样， of， add，remove，clear， contains，迭代器等等注意去掉索引的思维；
+
+#### LinkedHashSet类
+
+去重，无索引，线程不安全，**有序**，数据结构是**哈希表+双向链表**；
+
+``` java
+// 可以排序
+LinkedHashSet<Integer> list = new LinkedHashSet<>(List.of(5,1, 2, 3, 4));
+        Set<Integer> integerSet = list.stream().sorted(Comparator.comparing(Integer::valueOf)).collect(Collectors.toCollection(LinkedHashSet::new));
+        System.out.println(integerSet);
+```
+
+
+
+#### HashSet实现类
+
+唯一，无索引，线程不安全，**无序**，数据结构是**哈希表**；
+
+#### 创建
+
+``` java
+// Set.of
+Set<String> set = new HashSet<>(Set.of("1", "2", "3"));
+
+// 空集合
+Set<String> set = new HashSet<>();
+
+// List.of
+Set<String> set = new HashSet<>(List.of("1", "2", "3"));
+```
+
+#### 查询
+
+``` java
+/*
+* size：获取集合的大小
+* return: int
+* */
+System.out.println(set.size());
+```
+
+#### 新增
+
+``` java
+Set<String> set = new HashSet<>();
+
+set.add("a");
+// 批量添加
+set.addAll(List.of("b", "c"));
+// List类型
+set.addAll(Arrays.asList("d", "e"));
+
+// 或者集合工具类添加
+Collections.addAll(set, "f", "g");
+
+System.out.println(set);
+```
+
+#### 删除
+
+``` java
+HashSet<String> set = new HashSet<>(List.of("a", "b", "c", "d", "e"));
+// 清空集合
+set.clear();
+
+// 删除单个元素， 返回boolean值， 表示是否删除成功
+set.remove("a");
+
+// 删除多个元素，返回boolean值， 表示是否删除成功
+set.removeAll(List.of("a", "b", "c"));
+
+System.out.println(set);
+```
+
+#### 循环
+
+``` java
+/*
+* for
+* */
+for (String s : set) {
+    System.out.println(s);
+}
+
+
+/*
+* forEach
+* */
+set.forEach(System.out::println);
+```
+
+#### 判断
+
+``` java
+/*
+* contains：查询元素是否存在
+* return: boolean
+* */
+System.out.println(set.contains("1"));
+
+
+/*
+* isEmpty：判断是否为空集合
+* return: boolean
+* */
+System.out.println(set.isEmpty());
+```
+
+#### 转换
+
+``` java
+/*
+* toArray：转数组
+* */
+Object[] array = set.toArray();
+System.out.println(Arrays.toString(array));
+
+
+/*
+ * 转List
+ * */
+ArrayList<String> arrayList = new ArrayList<>(set);
+System.out.println(arrayList);
+```
+
+
+
+#### Set存储的重复过程
+
+**哈希值不一样，内容肯定不一样，哈希值一样，内容也有可能一样，如果不一样的时候叫哈希冲突，或者叫哈希碰撞；** 
+
+``` java
+LinkedHashSet<String> set = new LinkedHashSet<>(List.of("abc", "abc", "通话", "重地", "e"));
+
+System.out.println("通话".hashCode() == "重地".hashCode()); // true
+
+System.out.println(set); // [abc, 通话, 重地, e]
+
+
+// 哈希值
+if(!哈希值) {
+  	return "存集合"
+} else {
+		if (!内容) {
+      return "存集合"
+    } else {
+      "去重"
+    }
+}
+```
+
+如果是引用型对象去重，必须的保证该对象的 **hashCode** 和 **equals** 有重写过；
+
+
+
+
+
+### Collections 集合工具类
+
+`Collections` 是一个**纯静态工具类**。
+
+``` java
+List<String> list = new ArrayList<>();
+
+/*
+* addAll：批量添加
+* 用来把**一堆散装元素**或者**一个数组**，一口气塞进去
+*/
+// 场景一：一次性塞一堆散装元素
+Collections.addAll(list, "A", "B", "C");  // 结果：["A", "B", "C"]
+// 场景二：把一个数组直接塞进去
+String[] arr = {"D", "E"};
+Collections.addAll(list, arr); // 结果：["A", "B", "C", "D", "E"]
+
+
+/*
+* shuffle：乱序
+*/
+ArrayList<Integer> list = new ArrayList<>();
+Collections.addAll(list, 7, 8, 4, 6, 5, 1, 2, 3);
+//        Collections.shuffle(list); // 随机排序
+Collections.shuffle(list, new Random(System.currentTimeMillis())); // 随机排序
+
+
+/*
+* reverse：反转
+*/
+Collections.reverse(list);
+```
+
+
+
+### Comparator比较规则器
+
+#### 基础提取
+
+给对象使用，纯数字用别的
+
+``` java
+ArrayList<Order> orders = new ArrayList<>(List.of(order1, order2));
+
+orders.sort((a, b) -> a.getPrice() - b.getPrice());
+// 等于
+Comparator.comparing(o -> o.getPrice());
+// 等于
+Comparator.comparing(Order::getPrice); // 优先
+```
+
+**stream.max** 
+
+``` java
+Order order1 = new Order(100);
+Order order2 = new Order(200);
+ArrayList<Order> orders = new ArrayList<>(List.of(order1, order2));
+
+Order order = orders.stream()
+      .max(Comparator.comparing((o) -> o.getPrice()))
+  		.orElse(null);
+
+// 或者
+Order order = orders.stream()
+      .max(Comparator.comparing(Order::getPrice)
+  		.orElse(null);
+           
+// 或者
+orders.stream()
+  	.max(Comparator.comparing(Order::getPrice))
+    .ifPresent((o) -> {
+        System.out.println(o.getPrice());
+    });
+           
+// 或者
+Optional<Order> max = orders.stream()
+		.max(Comparator.comparing(Order::getPrice))
+           
+if (max.isEmpty()) {
+    System.out.println("No maximum element found");
+} else {
+    System.out.println("Maximum element found: " + max.get().getPrice());
+}
+```
+
+#### 倒序排
+
+``` java
+// 按年龄从大到小
+users.sort(Comparator.comparingInt(User::getAge).reversed());
+```
+
+#### 多条件排序
+
+遇到“先按 A 排，如果 A 一样，再按 B 排”的需求：
+
+```java
+users.sort(
+    Comparator.comparing(User::getAge)          // 第一规则：年龄升序
+              .thenComparing(User::getName)     // 第二规则：年龄一样比名字
+);
+```
+
+#### 数字类型
+
+``` java
+// 如果是数字类型
+list.sort(Comparator.naturalOrder()); // [1, 2, 3, 5, 6] 升序
+list.sort(Comparator.reverseOrder()); // [6, 5, 3, 2, 1] 降序
+```
+
+
+
+## 双列集合
+
+Map接口：**hashMap**、**TreeMap**、**Hashtable**实现类；**LinkedHashMap** 是 **hashMap** 的继承类；
+
+**TreeMap**：
+
+无序，无索引，key 唯一，线程不安全，数据结构红黑树；
+
+**HashTable**：
+
+无序，无索引，key 唯一，key 和 value 不可以 null，线程安全，数据结构哈希表；
+
+
+
+### hashMap：
+
+**特点：**无序，无索引，key 唯一，key 和 value 可以为 null，线程不安全，数据结构哈希表；
+
+#### 创建
+
+``` java
+HashMap<String, Integer> map = new HashMap<>(Map.of("a", 1, "b", 2, "c", 3));
+```
+
+#### 查询
+
+``` java
+/*
+* get：获取值
+*/ 
+System.out.println(map.get("a")); 
+
+
+/*
+* values：返回 Collection 集合
+*/
+Collection<Integer> values = map.values();
+// 转 List
+ArrayList<Integer> list = new ArrayList<>(values);
+
+
+/*
+* keySet：keys 返回 Set 集合
+*/
+Set<String> stringSet = map.keySet();
+
+
+/*
+* entrySet：获取值, 返回 Map.Entry Set集合
+*/
+Set<Map.Entry<String, Integer>> entries = map.entrySet();// [a=1, b=2, c=3]
+
+
+/*
+* getOrDefault：获取值, 如果 key 不存在则返回默认值
+*/
+System.out.println(map.getOrDefault("a", 100));
+```
+
+#### 新增or更新
+
+``` java
+HashMap<String, Integer> map = new HashMap<>(Map.of("a", 1, "b", 2, "c", 3));
+
+/*
+* put：首先会判断 key 是否存在，如果存在则覆盖，如果不存在则添加
+*/
+map.put("a", 100);
+
+
+/*
+* replaceAll：会遍历 map 中的每一个 key-value 对并进行替换
+*/
+map.replaceAll((key, value) -> {
+    if (key.equals("a")) {
+        return 100;
+    }
+    return value;
+});
+
+
+/*
+* putAll：批量存
+*/
+map.putAll(Map.of("b", 2, "c", 3));
+
+// 其他的了解
+```
+
+#### 删除
+
+```` java
+// 清除
+map.clear();
+
+
+// 删除
+map.remove("a");
+````
+
+#### 判断
+
+``` java
+/*
+* containsKey：判断 key 是否存在
+*/ 
+System.out.println(map.containsKey("a"));
+
+
+/*
+* containsValue：判断 value 是否存在
+*/ 
+System.out.println(map.containsValue(1));
+
+
+/*
+* isEmpty：判断是否为空
+*/ 
+System.out.println(map.isEmpty()); // false
+```
+
+#### 遍历
+
+``` java
+Map<String, Integer> map = new HashMap<>(Map.of("a", 1, "b", 2, "c", 3));
+
+// for 遍历
+for (Map.Entry<String, Integer> entry : map.entrySet()) { // Map.Entry() 是 Map 的内部接口，主要有两个方法 getKey 和 getValue
+    System.out.println(entry); // a=1
+    System.out.println(entry.getKey() + " " + entry.getValue()); // a 1
+}
+
+
+// forEach 遍历
+map.forEach((key, value) -> System.out.println(key + " " + value)); // a 1
+}
+```
+
+#### LinkedHashMap类:
+
+有序，无索引，key 唯一，线程不安全，数据结构哈希表+双向链表；使用方式和 HashMap 的方式；
+
+既要极致的查询速度（哈希表），又要保证**放进去是什么顺序，拿出来就是什么顺序**。比如做简单的购物车、最近浏览记录。
+
+ 
+
+# 泛型
+
+为了统一数据类型，如果是基础数据类型必须使用包装类；
+
+
+
+### 自定义
+
+``` java
+@Data
+@AllArgsConstructor
+@NoArgsConstructor
+public class Order01<T extends String> {
+    private T orderName;
+}
+
+// 测试类
+Order01<String> order01 = new Order01<>("hello");
+System.out.println(order01.getOrderName());
+```
+
+
+
+### 上限和下限
+
+ ``` java
+ public static void get1(ArrayList<?> list) // 可以传递任意类型
+ 
+ public static void get1(ArrayList<? extends Number> list) // 可以Number本类以及Number的子类
+   
+ public static void get1(ArrayList<? super Number> list) // 可以Number本类以及Number的父类
+ ```
+
+
+
 
 
 # 数据结构
 
-栈：先进后出，队列：先进先出，数组：查询快有索引，根据索引快速定位，增删慢，原因定长，
+栈：先进后出，
+
+队列：先进先出，
+
+数组：查询快有索引，根据索引快速定位，增删慢，原因定长，
 
 链表：查询慢，增删快，
 
 单向链表：一个节点由两部分构成，第一部分数据域（放数据），第二部分指针域（存下一个节点地址），集合底层如果使用单向链表，不保证元素有序；
 
 双向链表：指针域（存上一个节点地址），数据域（放数据），指针域（存下一个节点地址），能保证有序；
+
+
+
+# 待解决
+
+多线程如何通知主线程；多线程数量的限制；
