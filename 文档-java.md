@@ -4157,38 +4157,6 @@ List<String> result = userList.stream()
 Collection<E> 集合名 = new 实现类集合对象<E>();
 ```
 
-
-
-**Collection**的子继承有 **List 接口** 和 **Set 接口**;
-
-**ArrayList**：
-
-有序，可重，有索引，线程不安全，数据结构是**数组**；
-
-**LinkedList**：
-
-有序，可重，有索引，线程不安全，数据结构是**双向链表**；（有索引是底层实现了 List接口，如果查询 get 本质还是从索引 0 开始）
-
-**Vector**：
-
-有序，可重，有索引，**线程安全**，数据结构是**数组**；
-
-
-
-**HashSet**：
-
-去重，无索引，线程不安全，**无序**，数据结构是**哈希表**；
-
-**LinkHashSet**：
-
-去重，无索引，线程不安全，**有序**，数据结构是**哈希表+双向链表**；
-
-**TreeSet**：
-
-去复，无索引，线程不安全，**排序**，数据结构是**红黑树**；
-
-
-
 ### Collection 接口方法
 
 #### iterator-迭代器
@@ -4272,11 +4240,171 @@ stream.forEach(System.out::println);
 
 ### List接口
 
-**List接口**的实现类有 **ArrayList** ，**LinkedList**， **Vector**；
+#### ArrayList实现类
 
-**ArrayList特点：**
+**ArrayList**实现类对象本质是对数组类型的一种扩展；
 
-**有序，有索引，可重复，线程不安全，数据结构是数组；**
+##### **特点：**查询快，增删慢
+
+1. 元素有序（依照元素添加顺序）；
+2. 元素可以重复；
+3. 有索引；
+4. 线程不安全；
+5. 数据结构是数组；
+
+构造方法，有参构造和无参构造；
+
+``` java
+// 无参构造
+ArrayList<String> list = new ArrayList<>();
+
+list.add("a");
+```
+
+底层
+
+``` java
+public ArrayList() {
+    this.elementData = DEFAULTCAPACITY_EMPTY_ELEMENTDATA; // 数组
+}
+```
+
+**DEFAULTCAPACITY_EMPTY_ELEMENTDATA** 空数组；
+
+**第一次 add 的时候才会创建一个长度为 10 的空数组；**
+
+``` java
+// dome 
+list.add("a");
+
+ 
+// 底层
+public boolean add(E e) { // e add 的参数
+    modCount++;
+    add(e, elementData, size); // elementData 数组 size 初始化 0 ，每次 add + 1；
+    return true;
+}
+
+private void add(E e, Object[] elementData, int s) {
+    if (s == elementData.length) // s = 0 , 初始化开始 elementData 的长度为 0 ；
+        elementData = grow(); // 
+    elementData[s] = e; // 设置当前索引值；
+    size = s + 1; // 每次 add + 1；
+}
+
+private Object[] grow() {
+    return grow(size + 1); // 初始化，复制一个长度新数组
+}
+
+private Object[] grow(int minCapacity) { // size + 1 = 1；
+    int oldCapacity = elementData.length;
+    if (oldCapacity > 0 || elementData != DEFAULTCAPACITY_EMPTY_ELEMENTDATA) { // 初始化阶段为 false
+        int newCapacity = ArraysSupport.newLength(oldCapacity,
+                minCapacity - oldCapacity, /* minimum growth */
+                oldCapacity >> 1           /* preferred growth */);
+        return elementData = Arrays.copyOf(elementData, newCapacity); // 数组扩容，超过长度，则复制一个新数组，并数组长度扩充为 1.5 倍；
+    } else {
+        return elementData = new Object[Math.max(DEFAULT_CAPACITY, minCapacity)]; // 所以 第一次添加操作 复制数组并设置长度 10 ；
+    }
+}
+
+private static final int DEFAULT_CAPACITY = 10; // 默认 10
+```
+
+1. **`new ArrayList<>()` 时，底层并没有立刻创建长度为 10 的数组。**
+   - *(严谨一点：此时底层是一个名为 `DEFAULTCAPACITY_EMPTY_ELEMENTDATA` 的**空数组**，长度确实为 0。这叫做**懒加载**策略)*。
+2. **只有在第一次执行 `add` 操作时，才会真正分配一个长度为 10 的数组。**
+   - *(严谨一点：是在 `add` 方法的**执行过程中**，准备塞入元素之前，发现数组是空的，就直接扩容到 10)*。
+3. **只有当添加的数据超过当前数组长度时，才会进行长度扩容，每次是原来的 1.5 倍。**
+   - *(严谨一点：源码是 `oldCapacity + (oldCapacity >> 1)`，也就是旧长度 + 旧长度的一半，确实是 1.5 倍。比如 10 变 15，15 变 22)*。
+
+
+
+#### LinkedList实现类
+
+##### **特点：**查询慢，增删快
+
+1. 元素有序（依照元素添加顺序）；
+2. 元素可以重复；
+3. 无索引；
+4. 线程不安全；
+5. 数据结构是双向链表；
+
+##### 查询首尾
+
+``` java
+System.out.println(list.getFirst()); // 输出链表的头元素
+System.out.println(list.getLast()); // 输出链表的最后一个元素
+```
+
+##### 头部添加
+
+和 js 的 `unshift`，不过没有返回值;如果需要返回值可以用 **push**；
+
+``` java
+public void addFirst(E e);
+list.addFirst("a");
+```
+
+#####  末尾新增
+
+和 js 的 `push`，不过没有返回值;
+
+``` java
+list.addLast("a");
+```
+
+##### 头部删除
+
+和 js 的 `shift`，不过没有返回值; 如果需要返回值可以用 **pop**；
+
+``` java
+list.removeFirst("a");
+```
+
+##### 末尾删除
+
+和 js 的 `pop`，不过没有返回值;
+
+``` java
+list.removeLast("a");
+```
+
+##### push和pop栈的操作
+
+这里是对栈的模拟操作；栈的特性**先进后出**；
+
+**push：**往第一个位置添加， **pop：**往第一位置弹出；
+
+像是 JS 的 `unshift` 和 `shift`（头部操作）；
+
+``` java
+LinkedList<Object> list = new LinkedList<>(List.of(new String[]{"a", "b", "c"}));
+
+list.push("e"); // 添加元素到链表的头位置，并返回 "e"
+
+System.out.println(list); // ["e", "a", "b", "c"]
+ 
+list.pop(); // 移除并返回链表的头元素，并返回 "e"
+
+System.out.println(list); // ["a", "b", "c"]
+```
+
+
+
+#### Vector实现类
+
+##### **特点：**查询快，增删慢
+
+1. 元素有序（依照元素添加顺序）；
+2. 元素可以重复；
+3. 有索引；
+4. 线程安全；
+5. 数据结构数组；
+
+**区别：无参构造的时候会创建一个 10 的数组，如果超过容量自动扩容 2 倍，不过也可以指定扩容值；**
+
+
 
 #### 创建
 
@@ -4372,6 +4500,34 @@ System.out.println(list.indexOf(0));
 list.contains("元素");
 ```
 
+#### 转换
+
+``` java
+/*
+* toArray() 方法
+* 将集合转换为数组
+* linkedList ArrayList 一致
+*/
+String[] array = linkedList.toArray(String[]::new);
+
+/*
+* stream() 方法
+* 将集合转换为流
+* linkedList ArrayList 一致
+* */
+Stream<String> stream = linkedList.stream();
+
+/*
+* 转 Set
+* linkedList HashSet
+* */
+HashSet<String> set = new HashSet<>(linkedList);
+LinkedHashSet<String> linkedHashSet = new LinkedHashSet<>(linkedList);
+TreeSet<String> treeSet = new TreeSet<>(linkedList);
+```
+
+
+
 #### 排序
 
 ``` java
@@ -4392,145 +4548,27 @@ list.sort(Comparator.naturalOrder()); // [1, 2, 3, 5, 6] 升序
 list.sort(Comparator.reverseOrder()); // [6, 5, 3, 2, 1] 降序
 ```
 
-
-
-#### ArrayList实现类
-
-**特点：有序，可重复，有索引，线程不安全，数据结构数组；查询快，增删慢；**
-
-**ArrayList**实现类对象本质是对数组类型的一种扩展；
-
-构造方法，有参构造和无参构造；
+#### 循环
 
 ``` java
-// 无参构造
-ArrayList<String> list = new ArrayList<>();
-
-list.add("a");
-```
-
-底层
-
-``` java
-public ArrayList() {
-    this.elementData = DEFAULTCAPACITY_EMPTY_ELEMENTDATA; // 数组
-}
-```
-
-**DEFAULTCAPACITY_EMPTY_ELEMENTDATA** 空数组；
-
-**第一次 add 的时候才会创建一个长度为 10 的空数组；**
-
-``` java
-// dome 
-list.add("a");
-
-
-// 底层
-public boolean add(E e) { // e add 的参数
-    modCount++;
-    add(e, elementData, size); // elementData 数组 size 初始化 0 ，每次 add + 1；
-    return true;
+/*
+* for 循环
+* 遍历集合
+* linkedList ArrayList 一致
+* */
+for (String s : linkedList1) {
+    System.out.println(s);
 }
 
-private void add(E e, Object[] elementData, int s) {
-    if (s == elementData.length) // s = 0 , 初始化开始 elementData 的长度为 0 ；
-        elementData = grow(); // 
-    elementData[s] = e; // 设置当前索引值；
-    size = s + 1; // 每次 add + 1；
-}
-
-private Object[] grow() {
-    return grow(size + 1); // 初始化，复制一个长度新数组
-}
-
-private Object[] grow(int minCapacity) { // size + 1 = 1；
-    int oldCapacity = elementData.length;
-    if (oldCapacity > 0 || elementData != DEFAULTCAPACITY_EMPTY_ELEMENTDATA) { // 初始化阶段为 false
-        int newCapacity = ArraysSupport.newLength(oldCapacity,
-                minCapacity - oldCapacity, /* minimum growth */
-                oldCapacity >> 1           /* preferred growth */);
-        return elementData = Arrays.copyOf(elementData, newCapacity); // 数组扩容，超过长度，则复制一个新数组，并数组长度扩充为 1.5 倍；
-    } else {
-        return elementData = new Object[Math.max(DEFAULT_CAPACITY, minCapacity)]; // 所以 第一次添加操作 复制数组并设置长度 10 ；
-    }
-}
-
-private static final int DEFAULT_CAPACITY = 10; // 默认 10
+/*
+* foreach 方法
+* 遍历集合
+* linkedList ArrayList 一致
+* */
+linkedList1.forEach(System.out::println);
 ```
 
-1. **`new ArrayList<>()` 时，底层并没有立刻创建长度为 10 的数组。**
-   - *(严谨一点：此时底层是一个名为 `DEFAULTCAPACITY_EMPTY_ELEMENTDATA` 的**空数组**，长度确实为 0。这叫做**懒加载**策略)*。
-2. **只有在第一次执行 `add` 操作时，才会真正分配一个长度为 10 的数组。**
-   - *(严谨一点：是在 `add` 方法的**执行过程中**，准备塞入元素之前，发现数组是空的，就直接扩容到 10)*。
-3. **只有当添加的数据超过当前数组长度时，才会进行长度扩容，每次是原来的 1.5 倍。**
-   - *(严谨一点：源码是 `oldCapacity + (oldCapacity >> 1)`，也就是旧长度 + 旧长度的一半，确实是 1.5 倍。比如 10 变 15，15 变 22)*。
 
-
-
-#### LinkedList实现类
-
-**有序，可重复，无索引，线程不安全，数据结构是双向链表；查询慢，增删快；**
-
-##### 查询首尾
-
-``` java
-System.out.println(list.getFirst()); // 输出链表的头元素
-System.out.println(list.getLast()); // 输出链表的最后一个元素
-```
-
-##### 头部添加
-
-和 js 的 `unshift`，不过没有返回值;如果需要返回值可以用 **push**；
-
-``` java
-public void addFirst(E e);
-list.addFirst("a");
-```
-
-#####  末尾新增
-
-和 js 的 `push`，不过没有返回值;
-
-``` java
-list.addLast("a");
-```
-
-##### 头部删除
-
-和 js 的 `shift`，不过没有返回值; 如果需要返回值可以用 **pop**；
-
-``` java
-list.removeFirst("a");
-```
-
-##### 末尾删除
-
-和 js 的 `pop`，不过没有返回值;
-
-``` java
-list.removeLast("a");
-```
-
-##### push和pop栈的操作
-
-这里是对栈的模拟操作；栈的特性**先进后出**；
-
-**push：**往第一个位置添加， **pop：**往第一位置弹出；
-
-像是 JS 的 `unshift` 和 `shift`（头部操作）；
-
-``` java
-LinkedList<Object> list = new LinkedList<>(List.of(new String[]{"a", "b", "c"}));
-
-list.push("e"); // 添加元素到链表的头位置，并返回 "e"
-
-System.out.println(list); // ["e", "a", "b", "c"]
- 
-list.pop(); // 移除并返回链表的头元素，并返回 "e"
-
-System.out.println(list); // ["a", "b", "c"]
-```
 
 ### Set接口
 
@@ -4540,22 +4578,53 @@ System.out.println(list); // ["a", "b", "c"]
 
 Set 的方法大多数和 List 一样， of， add，remove，clear， contains，迭代器等等注意去掉索引的思维；
 
-#### LinkedHashSet类
+#### TreeSet实现类
 
-去重，无索引，线程不安全，**有序**，数据结构是**哈希表+双向链表**；
+##### 特点：
 
-``` java
-// 可以排序
-LinkedHashSet<Integer> list = new LinkedHashSet<>(List.of(5,1, 2, 3, 4));
-        Set<Integer> integerSet = list.stream().sorted(Comparator.comparing(Integer::valueOf)).collect(Collectors.toCollection(LinkedHashSet::new));
-        System.out.println(integerSet);
-```
+1. 元素可以排序（需指定排序规则，否则按自然码）；
 
+2. 元素不重复；
 
+3. 无索引；
+
+4. 线程不安全；
+
+5. 数据结构红黑树；
+
+   
 
 #### HashSet实现类
 
-唯一，无索引，线程不安全，**无序**，数据结构是**哈希表**；
+##### 特点：
+
+1. 元素无序；
+
+2. 元素不重复；
+
+3. 无索引；
+
+4. 线程不安全；
+
+5. 数据结构哈希表；
+
+   
+
+#### LinkedHashSet类
+
+##### 特点：
+
+1. 元素有序；
+
+2. 元素不重复；
+
+3. 无索引；
+
+4. 线程不安全；
+
+5. 数据结构哈希表+双向链表；
+
+   
 
 #### 创建
 
@@ -4568,16 +4637,6 @@ Set<String> set = new HashSet<>();
 
 // List.of
 Set<String> set = new HashSet<>(List.of("1", "2", "3"));
-```
-
-#### 查询
-
-``` java
-/*
-* size：获取集合的大小
-* return: int
-* */
-System.out.println(set.size());
 ```
 
 #### 新增
@@ -4613,21 +4672,14 @@ set.removeAll(List.of("a", "b", "c"));
 System.out.println(set);
 ```
 
-#### 循环
+#### 查询
 
 ``` java
 /*
-* for
+* size：获取集合的大小
+* return: int
 * */
-for (String s : set) {
-    System.out.println(s);
-}
-
-
-/*
-* forEach
-* */
-set.forEach(System.out::println);
+System.out.println(set.size());
 ```
 
 #### 判断
@@ -4661,7 +4713,62 @@ System.out.println(Arrays.toString(array));
  * 转List
  * */
 ArrayList<String> arrayList = new ArrayList<>(set);
+LinkedList<String> linkedList1 = new LinkedList<>(set);
 System.out.println(arrayList);
+
+
+/*
+* 转 Stream
+*/
+Stream<String> stream = set.stream();
+```
+
+#### 排序
+
+``` java
+// TreeSet 排序
+// 可以指定构造方法的参数进行排序
+TreeSet<Person> treeSet = new TreeSet<>(Comparator.comparingInt(Person::getAge));
+treeSet.add(new Person("张三", 21));
+treeSet.add(new Person("李四", 20));
+treeSet.add(new Person("王五", 22));
+treeSet.add(new Person("赵六", 24));
+System.out.println(treeSet);
+
+// HashSet 无序
+HashSet<Person> hashSet = new HashSet<>();
+hashSet.add(new Person("张三", 32));
+hashSet.add(new Person("李四", 41));
+hashSet.add(new Person("王五", 22));
+hashSet.add(new Person("赵六", 24));
+// 通过 stream 排序
+hashSet.stream().sorted(Comparator.comparingInt(Person::getAge)).forEach(System.out::println);
+
+// LinkedHashSet 有序
+LinkedHashSet<Person> linkedHashSet = new LinkedHashSet<>();
+linkedHashSet.add(new Person("张三", 32));
+linkedHashSet.add(new Person("李四", 41));
+linkedHashSet.add(new Person("王五", 22));
+linkedHashSet.add(new Person("赵六", 24));
+// 通过 stream 排序
+linkedHashSet.stream().sorted(Comparator.comparingInt(Person::getAge)).forEach(System.out::println);
+```
+
+#### 循环
+
+``` java
+/*
+* for
+* */
+for (String s : set) {
+    System.out.println(s);
+}
+
+
+/*
+* forEach
+* */
+set.forEach(System.out::println);
 ```
 
 
@@ -4811,21 +4918,17 @@ list.sort(Comparator.reverseOrder()); // [6, 5, 3, 2, 1] 降序
 
 ## 双列集合
 
-Map接口：**hashMap**、**TreeMap**、**Hashtable**实现类；**LinkedHashMap** 是 **hashMap** 的继承类；
+### hashMap实现类
 
-**TreeMap**：
+##### 特点：
 
-无序，无索引，key 唯一，线程不安全，数据结构红黑树；
-
-**HashTable**：
-
-无序，无索引，key 唯一，key 和 value 不可以 null，线程安全，数据结构哈希表；
-
-
-
-### hashMap：
-
-**特点：**无序，无索引，key 唯一，key 和 value 可以为 null，线程不安全，数据结构哈希表；
+1. key 无序；
+2. 无索引；
+3. key 唯一；
+4. value 值可以重复；
+5. key 和 value 都可以为 null；
+6. 线程不安全；
+7. 数据结构哈希表；
 
 #### 创建
 
@@ -4947,13 +5050,149 @@ map.forEach((key, value) -> System.out.println(key + " " + value)); // a 1
 }
 ```
 
-#### LinkedHashMap类:
+### LinkedHashMap子类
 
-有序，无索引，key 唯一，线程不安全，数据结构哈希表+双向链表；使用方式和 HashMap 的方式；
+#### 特点：
+
+1. key 有序；
+2. 无索引；
+3. key 唯一；
+4. value 值可以重复；
+5. key 和 value 都可以为 null；
+6. 线程不安全；
+7. 数据结构哈希表+双向链表；
+
+**使用方式和 HashMap 的方式；**
 
 既要极致的查询速度（哈希表），又要保证**放进去是什么顺序，拿出来就是什么顺序**。比如做简单的购物车、最近浏览记录。
 
- 
+
+
+### TreeMap实现类
+
+##### 特点：
+
+1. key 可以排序（需指定排序规则，默认自然排序）；
+2. 无索引；
+3. key 唯一；
+4. value 值可以重复；
+5. key 和 value 都可以为 null；
+6. 线程不安全；
+7. 数据结构红黑树；
+
+**使用方式和 HashMap 的方式大多数一致；**
+
+#### 构造
+
+``` java
+/*
+* 将 key 按照自然排序（ASCII 码）
+*/
+new TreeMap();
+
+/*
+* 将 key 按照指定规则排序 
+*/
+TreeMap(Comparator<? super K> comparator)
+```
+
+
+
+### HashTable实现类
+
+用法和 **HashMap** 一致；
+
+区别：
+
+ **HashTable线程安全，key 和 value 都不能存储 null；**
+
+#### 特点：
+
+1. key 无序；
+2. 无索引；
+3. key 唯一；
+4. value 可重复；
+5. key 和 value 不可以为 null；
+6. 线程安全；
+7. 数据结构哈希表；
+
+
+
+#### Properties子类
+
+**特点：继承父类的特点，其中它最大的特点：key 和 value 必须是 String；**
+
+
+
+**场景：**
+
+用于配置文件，比如 env 数据；
+
+
+
+##### 特有的方法
+
+``` java
+Properties properties = new Properties();
+
+// put 方法可以用来添加键值对
+properties.put("key1", "value1");
+
+/*
+* setProperty
+* 方法可以用来添加键值对，键和值都是字符串
+* */
+properties.put("key2", "value2");
+/*
+* getProperty
+* 方法可以用来获取键对应的值，键和值都是字符串；
+*
+* getProperty
+* 方法可以用来获取键对应的值，键和值都是字符串，如果是通过父类的 put 方法添加非 String value 值，那么会返回 null；
+* */
+// 比如
+Person person = new Person("张三", 18);
+properties.put("key3", person);
+// 输出 null
+System.out.println(properties.getProperty("key3"));
+// 必须通过 get 方法来获取
+System.out.println(properties.get("key3"));
+
+/*
+* stringPropertyNames
+* 方法可以用来获取所有的键，返回一个 Set 集合，键的类型是 String
+* */
+Set<String> stringSet = properties.stringPropertyNames();
+for (String strKey : stringSet) {
+    System.out.println(properties.getProperty(strKey)); // 通过 properties.getProperty 方法获取值
+}
+```
+
+配置
+
+``` java
+try {
+    // 类加载器
+    InputStream resourceAsStream = DevDome01Test.class.getClassLoader().getResourceAsStream("dev.properties");
+
+    Properties properties = new Properties();
+
+    // 加载属性文件
+    properties.load(resourceAsStream);
+
+    // 获取属性值
+    String devDbUrl = properties.getProperty("DEV_NAME");
+    System.out.println(devDbUrl);
+
+    // 修改属性值， 并没有写入到文件，所以只是临时修改
+    properties.setProperty("DEV_NAME", "devDbUrl");
+    System.out.println(properties.getProperty("DEV_NAME"));
+} catch (Exception e) {
+    e.printStackTrace();
+}
+```
+
+
 
 # 泛型
 
@@ -4990,24 +5229,89 @@ System.out.println(order01.getOrderName());
 
 
 
+# 哈希表
+
+jdk8 之前是数组+链表；
+
+jdk8 之后是数组+链表+红黑树（提高查询效率）；
+
+
+
+## 存数据的过程
+
+哈希表存数据的过程（**保证元素的唯一性**），先比较哈希值，再比较内容，
+
+1. 哈希值不一样，存储；
+2. 哈希值一样，内容不一样，存储；
+3. 哈希值一样，内容一样，重复，不存储；
+
+
+
+## 存储细节
+
+1. 哈希表中的**数组默认长度 16**，但是是在第一次 put 的时候，底层才会创建一个长度 16 的数组；
+2. 哈希表底层有一个**默认的加载因子 0.75F**，代表的是数组存储达到百分之 75%（概率） 的时候就要扩容；
+3. 每次**扩容 2 倍**，**链表长度达到 8** 并且**数组容量大于等 64** 是，链表会转为红黑树，否则看数组长度是否达到 64，不够就扩容；
+4. 如果在同一个索引下删除元素，**元素小于等于 6** 了，红黑树会自动转回链表；
+
+``` java
+[
+  Node {
+    text: "内容A",
+    next: Node("内容1", Node("内容2", Node("内容3", Node("内容4"))))
+  },
+  Node("内容B")
+]
+```
+
+### 速记
+
+**第一次 put 才建数组(16)；元素到 12(16 × 0.75 = 12) 扩容(×2)；链表到 8 看数组，≥64 树化，<64 扩容；树节点 ≤6 退回链表。**
+
+
+
+### HashMap/HashSet无序问题
+
+> HashMap/HashSet 无序，是因为元素通过 `hashCode` 散列定位到数组桶下标，遍历时按数组下标从 0 到末尾走，和插入先后无关；桶内冲突才挂链表或转红黑树，桶内顺序也不保证全局插入顺序。
+>
+> 简单讲：遍历时，按数组下标0遍历；
+
+
+
+> LinkedHashMap 在 HashMap 基础上额外维护了一条全局双向链表，专门记录插入/访问顺序，遍历时沿着这条链走，所以有序。
+>
+> 简单讲：遍历时，按双向链表遍历；
+
 
 
 # 数据结构
 
-栈：先进后出，
+## 栈
 
-队列：先进先出，
+先进后出，
 
-数组：查询快有索引，根据索引快速定位，增删慢，原因定长，
+## 队列
 
-链表：查询慢，增删快，
+先进先出，
 
-单向链表：一个节点由两部分构成，第一部分数据域（放数据），第二部分指针域（存下一个节点地址），集合底层如果使用单向链表，不保证元素有序；
+## 数组
 
-双向链表：指针域（存上一个节点地址），数据域（放数据），指针域（存下一个节点地址），能保证有序；
+查询快有索引，根据索引快速定位，增删慢，原因定长，
+
+## 链表
+
+查询慢，增删快，
+
+1. 单向链表：一个节点由两部分构成，第一部分数据域（放数据），第二部分指针域（存下一个节点地址），集合底层如果使用单向链表，不保证元素有序；
+
+2. 双向链表：指针域（存上一个节点地址），数据域（放数据），指针域（存下一个节点地址），能保证有序；
+
+
 
 
 
 # 待解决
 
 多线程如何通知主线程；多线程数量的限制；
+
+数据结构；
