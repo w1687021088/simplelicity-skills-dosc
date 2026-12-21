@@ -3,7 +3,7 @@
 **LangGraph** 是由 **LangChain** 团队推出的一个开源框架，用于构建**复杂、可控、有状态（Stateful）的 AI Agent（智能体）工作流**
 。它的核心思想是：**用图（Graph）来组织 AI 的执行流程，而不是简单的线性调用。**
 
-![image-20260915094236533](/Users/zhangjiewu/Library/Application Support/typora-user-images/image-20260915094236533.png)
+![image-20260915094236533](./image/agent__014.png)
 
 `create_agent` 目前可以实现理解用户意图、自动选择工具、调用工具、根据结果继续推理；但是都基于提示词约束整体的流程，并让 LLM
 决策流程；
@@ -336,6 +336,10 @@ class State(MessagesState):
     documents: list[str]
 ```
 
+
+
+
+
 # 节点
 
 **节点（Nodes）是图中执行逻辑的基本单位**。每个节点表示一个**函数步骤、处理阶段或子逻辑流程**，多个节点通过边连接成有向图，组成一个完整的有状态计算流程。
@@ -429,6 +433,21 @@ print(graph.invoke({"aggregate": ["start"]}))
 ```
 
 另外：节点也可以是**子逻辑流程**，在多智能体开发中用作**子agent**；
+
+
+
+### add_sequence
+
+langGraph 提供了该方法，用于一次性添加节点，避免重复 写法；
+
+同时按照顺序定义**流程边**，建议用在固定的流程上；**动态流程不能这么添加**，不能使用该方法；
+
+``` python
+builder = StateGraph(MessagesState)
+builder.add_sequence([call_llm, delete_messages])  # 可以通过add_sequence一次性添加所以节点
+```
+
+
 
 # 边
 
@@ -4512,6 +4531,7 @@ for checkpoint in history:
 推荐使用 **update_state** 来进行重放；
 
 
+
 # store长期记忆
 
 Store 主要是存储用户画像【用户的行为习惯，用户的爱好、用户相关的一些重要的功能】
@@ -4984,7 +5004,769 @@ if __name__ == "__main__":
 
 # 记忆存储
 
+对于人工智能代理来说，记忆至关重要，因为它能让它们记住之前的交互，从反馈中学习，并适应用户的偏好。随着代理需要处理更复杂的任务，并进行大量的用户交互，这种能力对于效率和用户满意度都至关重要。
 
+- **短期记忆**（或线程范围的记忆）通过维护会话中的消息历史记录来跟踪正在进行的对话。LangGraph 将短期记忆作为代理状态的一部分进行管理。状态使用检查点持久化到数据库中，以便线程可以随时恢复。短期记忆会在图被调用或某个步骤完成时更新，并且在每个步骤开始时读取状态。
+- 长期记忆跨会话存储用户特定或应用程序级别的数据，并在对话线程之间共享。它可以在任何时间、任何线程中调用。记忆的作用域是任何自定义命名空间，而不仅仅是单个线程 ID。LangGraph 提供存储，方便您保存和调用长期记忆。
+
+
+
+![agent__015](./image/agent__015.png)
+
+## Postgress
+
+安装
+
+``` python
+uv add "psycopg[binary,pool]" langgraph-checkpoint-postgres
+```
+
+
+
+使用 docker 安装 **Postgres** **作为存储**
+
+``` python
+s# 1.使用docker下载对应镜像
+docker pull postgres:alpine # 这边使用的是体积更小的镜像
+```
+
+
+
+``` python
+import uuid
+from dataclasses import dataclass
+
+from langgraph.checkpoint.postgres import PostgresSaver
+from langgraph.graph import StateGraph, START, MessagesState
+from langgraph.runtime import Runtime
+from langgraph.store.postgres import PostgresStore
+
+from settings import app_settings
+
+DB_URI = "postgresql://postgres:12345678@localhost:5432/postgres?sslmode=disable"
+
+llm= app_settings.get_qwen_client()
+
+
+@dataclass
+class Context:
+    user_id: str
+
+
+# --- 2. 定义节点逻辑 ---
+def call_model(state: MessagesState, runtime: Runtime[Context]):
+    user_id = runtime.context.user_id
+    namespace = ("memories", user_id)
+
+    # 检索长期记忆
+    last_user_msg = state["messages"][-1].content
+    memories = runtime.store.search(namespace, query=str(last_user_msg))
+    info = "\n".join([d.value["data"] for d in memories])
+
+    system_msg = f"你是一个有帮助的助手。已知用户信息: {info}"
+
+    # 逻辑存储：如果用户说“记住...”，则存入 Store
+    if "记住" in last_user_msg:
+        # 简单提取“记住”后面的内容（实际生产可用LLM提取）
+        memory_content = last_user_msg.replace("记住", "").strip("：: ")
+        runtime.store.put(namespace, str(uuid.uuid4()), {"data": memory_content})
+        print(f"--- [系统日志] 已存入长期记忆: {memory_content} ---")
+
+    response = llm.invoke(
+        [{"role": "system", "content": system_msg}] + state["messages"]
+    )
+    return {"messages": response}
+
+
+# 使用 context manager 保持连接
+with PostgresStore.from_conn_string(DB_URI) as store, \
+        PostgresSaver.from_conn_string(DB_URI) as checkpointer:
+
+    # 第一次初始化的时候需要
+    checkpointer.setup()
+    store.setup()
+
+    builder = StateGraph(MessagesState)
+    builder.add_node("call_model", call_model)
+    builder.add_edge(START, "call_model")
+    graph = builder.compile(checkpointer=checkpointer, store=store)
+
+    # --- 4. 交互循环 ---
+    current_thread_id = "1"
+    current_user_id = "user_v1"
+
+    print("=== LangGraph 交互系统 ===")
+    print("指令说明: 输入 'switch' 切换会话, 'exit' 退出程序")
+
+    while True:
+        prompt = f"\n[当前线程: {current_thread_id}] 用户: "
+        user_input = input(prompt).strip()
+
+        if user_input.lower() == 'exit':
+            break
+
+        if user_input.lower() == 'switch':
+            new_id = input("请输入新的 Thread ID (例如 1, 2, 3): ")
+            current_thread_id = new_id
+            print(f"--- 已切换到线程 {current_thread_id} ---")
+            continue
+
+        if not user_input:
+            continue
+
+        # 构建配置
+        config = {
+            "configurable": {
+                "thread_id": current_thread_id,
+                "user_id": current_user_id,
+            }
+        }
+
+        # 执行流式输出（使用 values 模式）
+        # 注意：由于我们要手动输入，每次流只传入当前这一条消息
+        for chunk in graph.stream(
+                {"messages": [{"role": "user", "content": user_input}]},
+                config,
+                context=Context(user_id=current_user_id),
+                stream_mode="messages",
+                version="v2"
+        ):
+            if chunk["type"] == "messages":
+                result, metadata = chunk["data"]
+                print(result.content, end="", flush=True)
+
+```
+
+## redis
+
+**使用redis作为存储**
+
+``` python
+uv add langgraph-checkpoint-redis
+```
+
+
+
+``` python
+import uuid
+import os
+from dotenv import load_dotenv
+from langchain.chat_models import init_chat_model
+from langgraph.graph import StateGraph, MessagesState, START
+from langgraph.checkpoint.redis import RedisSaver
+from langgraph.store.redis import RedisStore
+from langgraph.runtime import Runtime
+from dataclasses import dataclass
+
+load_dotenv()
+
+# --- 1. 初始化模型 ---
+llm = init_chat_model(
+    api_key=os.getenv("DASHSCOPE_API_KEY"),
+    base_url="https://dashscope.aliyuncs.com/compatible-mode/v1",
+    model_provider="openai",
+    model='MiniMax-M2.1'
+)
+
+
+@dataclass
+class Context:
+    user_id: str
+
+
+# --- 2. 定义节点逻辑 ---
+def call_model(state: MessagesState, runtime: Runtime[Context]):
+    user_id = runtime.context.user_id
+    namespace = ("memories", user_id)
+
+    # 检索长期记忆
+    last_user_msg = state["messages"][-1].content
+    memories = runtime.store.search(namespace, query=str(last_user_msg))
+    info = "\n".join([d.value["data"] for d in memories])
+
+    system_msg = f"你是一个有帮助的助手。已知用户信息: {info}"
+
+    # 逻辑存储：如果用户说“记住...”，则存入 Store
+    if "记住" in last_user_msg:
+        # 简单提取“记住”后面的内容（实际生产可用LLM提取）
+        memory_content = last_user_msg.replace("记住", "").strip("：: ")
+        runtime.store.put(namespace, str(uuid.uuid4()), {"data": memory_content})
+        print(f"--- [系统日志] 已存入长期记忆: {memory_content} ---")
+
+    response = llm.invoke(
+        [{"role": "system", "content": system_msg}] + state["messages"]
+    )
+    return {"messages": response}
+
+
+# --- 3. 构建图 ---
+DB_URI = "redis://localhost:6379"
+
+# 使用 context manager 保持连接
+with RedisStore.from_conn_string(DB_URI) as store, \
+        RedisSaver.from_conn_string(DB_URI) as checkpointer:
+    # 第一次初始化的时候需要
+    checkpointer.setup()
+    store.setup()
+
+    builder = StateGraph(MessagesState)
+    builder.add_node("call_model", call_model)
+    builder.add_edge(START, "call_model")
+    graph = builder.compile(checkpointer=checkpointer, store=store)
+
+    # --- 4. 交互循环 ---
+    current_thread_id = "1"
+    current_user_id = "user_v1"
+
+    print("=== LangGraph 交互系统 ===")
+    print("指令说明: 输入 'switch' 切换会话, 'exit' 退出程序")
+
+    while True:
+        prompt = f"\n[当前线程: {current_thread_id}] 用户: "
+        user_input = input(prompt).strip()
+
+        if user_input.lower() == 'exit':
+            break
+
+        if user_input.lower() == 'switch':
+            new_id = input("请输入新的 Thread ID (例如 1, 2, 3): ")
+            current_thread_id = new_id
+            print(f"--- 已切换到线程 {current_thread_id} ---")
+            continue
+
+        if not user_input:
+            continue
+
+        # 构建配置
+        config = {
+            "configurable": {
+                "thread_id": current_thread_id,
+                "user_id": current_user_id,
+            }
+        }
+
+        # 执行流式输出（使用 values 模式）
+        # 注意：由于我们要手动输入，每次流只传入当前这一条消息
+        for chunk in graph.stream(
+                {"messages": [{"role": "user", "content": user_input}]},
+                config,
+                context=Context(user_id=current_user_id),
+                stream_mode="messages",
+                version="v2"
+        ):
+            if chunk["type"] == "messages":
+                result, metadata = chunk["data"]
+                print(result.content, end="", flush=True)
+```
+
+
+
+
+
+
+
+# 管理短期记忆
+
+启用短期记忆后，长对话可能会超出 LLM 的上下文窗口。常见的解决方案如下：
+
+- 修剪消息：删除前 N 条或后 N 条消息（在调用 LLM 之前）
+- 从 LangGraph 状态中永久删除消息
+- 总结消息：总结历史记录中较早的消息，并用摘要替换它们
+- 管理检查点以存储和检索消息历史记录
+- 自定义策略（例如，消息过滤等）
+
+
+
+## 裁剪消息
+
+大多数 LLM 都有一个最大支持的上下文窗口（以 token 为单位）。决定何时截断消息的一种方法是计算消息历史记录中的 token 数量，并在接近该限制时进行截断。
+
+
+
+**trim_messages** 方法**langchain** 用来裁剪消息的方法
+
+``` python
+from langchain_core.messages.utils import trim_messages 
+```
+
+裁剪的策略一般在 LLM 执行之前开始裁剪；
+
+**strategy** 修剪策略 **last**从末尾，**first**从开头， **middle**从中间；一般采用 **last**从末尾，保留最新的消息；
+
+
+
+**token_counter**  使用近似 token 计算，中文长度大概 2.0字符左右=1tokens
+
+一般可以采用**langchain**  提供的方法
+
+``` python
+from langchain_core.messages.utils import count_tokens_approximately
+```
+
+
+
+示例
+
+``` python
+from langchain_core.messages.utils import (
+    trim_messages,
+    count_tokens_approximately
+)
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.graph import StateGraph, START, MessagesState
+
+from settings import app_settings
+
+llm = app_settings.get_qwen_client()
+
+
+def call_llm(state: MessagesState):
+    messages = trim_messages(
+        messages=state["messages"],
+        strategy="last",  # 修剪策略（last从末尾，first从开头， middle从中间）
+        # 使用近似 token 计算，中文长度大概 2.0字符左右=1tokens
+        token_counter=lambda msg: count_tokens_approximately(
+            msg,
+            chars_per_token=2.0,
+        ), # 用来估算token数量
+        max_tokens=300,  # 修剪后的消息总 token 不超过 200
+        start_on="human",  # 控制从哪一类消息开始截取（从最后一个 human 消息开始往前保留）
+        end_on=("human", "ai"),  # 允许哪些角色作为修剪终点
+
+    )
+    print("修剪后的消息：", messages)
+    response = llm.invoke(messages)
+    return {"messages": [response]}
+
+
+checkpointer = InMemorySaver()
+builder = StateGraph(MessagesState)
+builder.add_node(call_llm)
+builder.add_edge(START, "call_llm")
+graph = builder.compile(checkpointer=checkpointer)
+
+config = {"configurable": {"thread_id": "1"}}
+graph.invoke({"messages": "我的名字叫张三"}, config)
+graph.invoke({"messages": "帮我家的猫写一首诗"}, config)
+graph.invoke({"messages": "现在对狗做一样的事情"}, config)
+final_response = graph.invoke({"messages": "我的名字叫什么?"}, config)
+
+print("最终消息：")
+print(final_response["messages"])
+
+```
+
+裁剪消息看情况，裁剪会导致历史消息丢失，使用前需要评估；
+
+
+
+## 删除消息
+
+可以从图表状态中删除消息，以管理消息历史记录。当您想要移除特定消息或清除整个消息历史记录时，此功能非常有用。
+
+
+
+例子
+
+``` python
+from langchain_core.messages import RemoveMessage
+from langgraph.graph import StateGraph, START, MessagesState
+from langgraph.checkpoint.memory import InMemorySaver
+from settings import app_settings
+
+llm = app_settings.get_qwen_client()
+
+
+def delete_messages(state):
+    messages = state["messages"]
+    if len(messages) > 2:
+        # 删除最早的两条消息
+        return {"messages": [RemoveMessage(id=m.id) for m in messages[:2]]}
+    return None
+
+
+def call_llm(state: MessagesState):
+    response = llm.invoke(state["messages"])
+    return {"messages": response}
+
+
+builder = StateGraph(MessagesState)
+builder.add_sequence([call_llm, delete_messages])
+builder.add_edge(START, "call_llm")
+
+checkpointer = InMemorySaver()
+app = builder.compile(checkpointer=checkpointer)
+
+config = {
+    "configurable": {
+        "thread_id": "1123456"
+    }
+}
+
+for event in app.stream(
+        {"messages": [{"role": "user", "content": "你好呀，我是初见哦"}]},
+        config,
+        stream_mode="values"
+):
+    print([(message.type, message.content) for message in event["messages"]])
+
+for event in app.stream(
+        {"messages": [{"role": "user", "content": "我的名字是什么？"}]},
+        config,
+        stream_mode="values"
+):
+    # 最终回复会把最开始的两条消息删除
+    print([(message.type, message.content) for message in event["messages"]])
+
+```
+
+删除消息慎用；也会导致消息残缺；
+
+
+
+## 摘要消息（总结消息）
+
+修剪或删除消息的问题在于，可能会因剔除消息队列而丢失信息。因此，一些应用程序受益于一种更复杂的方法，即使用聊天模型来汇总消息历史记录。
+
+![agent__016](./image/agent__016.png)
+
+### 全量重摘
+
+**自己写 LLM 总结：**
+通常的做法是把当前所有历史消息拼成一段 prompt，让 LLM 生成一段摘要。
+
+```python
+# 你的做法
+summary = llm.invoke("请总结以下对话：\n" + "\n".join(all_messages))
+```
+
+**问题**：每次调用都要把**全部历史**重新总结一遍。随着对话变长，token 消耗会越来越大，而且 **LLM** 可能会遗忘早期细节。
+
+
+
+### 增量摘要
+
+**`SummarizationNode`：**
+它内部维护了一个 `RunningSummary`（就是 `context`），记录了：
+
+- 之前的摘要正文
+- 已经被摘要过的消息 ID 列表
+- 最后一条被摘要的消息 ID
+
+它**只把“新消息”和“旧摘要”一起喂给 LLM**，生成更新后的摘要。
+**优势**：token 消耗恒定，不会随对话变长而爆炸，且摘要具有连续性。
+
+
+
+#### context
+
+增量摘要的存储地方，定义在状态里面，并且通过检查点存储，每次通过**SummarizationNode** 摘要的时候都可以使用到；
+
+``` python
+# 定义状态结构，包含对话历史和摘要上下文
+class SummaryState(MessagesState):
+    context: dict[str, RunningSummary]  # 用于存储用户摘要记忆（running_summary）
+```
+
+摘要节点
+
+``` python
+summarization_node = SummarizationNode(
+    token_counter=lambda messages: count_tokens_approximately(
+        messages,
+        chars_per_token=2.0,
+    ),
+    model=model,
+    max_tokens=500,
+    max_tokens_before_summary=150,
+    max_summary_tokens=128,
+    initial_summary_prompt=initial_summary_prompt,
+    existing_summary_prompt=existing_summary_prompt,
+    final_prompt=final_prompt
+)
+```
+
+
+
+**model**： 模型必须要有设置最大 tokens 的绑定；
+
+``` python
+llm = app_settings.get_qwen_client()
+
+model = llm.bind(max_tokens=128) # 设置最大值 128
+```
+
+
+
+**max_tokens**：  这是摘要完成后，希望**最终返回的消息列表（摘要 + 剩余消息）所允许的最大 token 数**。它是在**摘要行为发生之后**才被用来做最终校验的。
+
+- **核心作用**：决定压缩后的上下文“瘦身”到什么程度。
+- **注意**：这个预算包含**摘要本身**和**未被摘要的近期消息**。因此，你无法同时让摘要很长、又保留很多近期消息，因为它俩会共享这个总额度。
+
+
+
+**max_tokens_before_summary**： 这是摘要的**触发阈值**。`SummarizationNode` 会从旧到新累加消息的 token 数，一旦**累计值达到或超过**这个数字，就会触发摘要。
+
+- **核心作用**：控制摘要的“灵敏度”。设置得越小，摘要越频繁，上下文压缩得越及时，但 LLM 调用次数会变多。
+- **默认值**：如果未提供，它会**默认为 `max_tokens` 的值**。
+- **特殊用法**：如果将其设为 `None`，则会**完全禁用摘要功能**。
+
+
+
+**max_summary_tokens**： 这是专门为**生成的摘要文本**设置的 token 预算，防止摘要本身变得过长。
+
+- **核心作用**：控制摘要信息的浓缩程度。设置得过小可能导致关键信息丢失；设置得过大则摘要本身会占用过多上下文。
+- **重要提醒**：这个参数**仅用于内部估算**，并不会直接限制 LLM 的输出长度。要真正强制摘要不超过此长度，你需要**手动在传给节点的模型上绑定限制**，例如：`model=llm.bind(max_tokens=max_summary_tokens)`。
+
+
+
+**initial_summary_prompt**： 首次生成摘要的提示词
+
+
+
+**existing_summary_prompt**： 更新摘要的提示词
+
+
+
+**final_prompt**： 模型回答问题之前参考的摘要上下文的提示词
+
+
+
+**input_messages_key**： 告诉 `SummarizationNode` 从 State 的**哪个键**读取原始消息列表。
+
+- **默认值**：`"messages"`。
+- **含义**：节点会读取 `state["messages"]`，并基于这个列表计算 token、判断是否触发摘要、以及定位 `last_summarized_message_id`。
+
+通常不需要改它，因为 LangGraph 的 `MessagesState` 默认就是 `messages`。
+
+
+
+**output_messages_key**： 告诉 `SummarizationNode` 把摘要后的消息列表**写回 State 的哪个键**。
+
+- **默认值**：`"summarized_messages"`。
+- **核心区别**：它和 `input_messages_key` 是否相同，直接决定了**旧消息会不会被自动删除**。
+
+**情况一：两者不同（默认）**
+
+```python
+input_messages_key="messages"          # 读 state["messages"]
+output_messages_key="summarized_messages"  # 写 state["summarized_messages"]
+```
+
+- 节点读取原始 `messages`，生成摘要。
+- 把 `[摘要消息] + [保留的最近消息]` 写入 **新的键** `summarized_messages`。
+- **原始 `messages` 一条都不删**，完整保留。
+- 后续节点如果读 `state["messages"]`，拿到的还是**全量历史**，不是压缩后的。
+
+这适合想把原始历史和压缩上下文分开存放，由自己决定什么时候用哪个。
+
+
+
+**情况二：两者相同**
+
+```python
+input_messages_key="messages"
+output_messages_key="messages"   # 与输入相同
+```
+
+- 节点读取 `state["messages"]`，生成摘要。
+- 用 `RemoveMessage` **删除已被摘要的旧消息**，然后把 `[摘要消息] + [保留的最近消息]` **写回 `state["messages"]`**。
+- 原始消息在 State 中被替换，**不再保留全量历史**。
+- 后续节点读 `state["messages"]`，拿到的就是**压缩后的上下文**。
+
+这适合希望 **checkpointer** 中只保留精简的 LLM 工作上下文，原始消息已存入**外部业务库**。
+
+
+
+#### 谨记
+
+增量摘要**SummarizationNode**需要有检查点，如果没有则增量摘要无意义，每次都是全量；
+
+**context** 是增量摘要很重要的状态添加检查点后与线程 ID 绑定；
+
+
+
+#### 示例
+
+安装**langmem**
+
+``` python
+uv add langmem
+```
+
+预构建的总结消息库，如果不使用的话，就得自己写一套；
+
+``` python
+from langmem.short_term.summarization import SummarizationNode
+```
+
+总结消息节点
+
+``` python
+from langmem.short_term.summarization import RunningSummary
+```
+
+例子
+
+``` python
+from typing import TypedDict
+
+from langchain_core.messages.utils import count_tokens_approximately, AnyMessage
+from langchain_core.prompts import ChatPromptTemplate
+from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
+from langgraph.graph import StateGraph, MessagesState
+from langgraph.checkpoint.memory import InMemorySaver
+from langmem.short_term import RunningSummary, SummarizationNode
+
+from settings import app_settings
+
+llm = app_settings.get_qwen_client()
+
+
+# 定义状态结构，包含对话历史和摘要上下文
+class SummaryState(MessagesState):
+    context: dict[str, RunningSummary]  # 用于存储用户摘要记忆（running_summary）
+
+
+# 定义输入格式，传给 call_model 函数使用
+class LLMInputState(TypedDict):
+    summarized_messages: list[AnyMessage]  # 已被压缩/摘要过的消息+历史消息
+    context: dict[str, RunningSummary]
+
+
+checkpointer = InMemorySaver(serde=JsonPlusSerializer(allowed_msgpack_modules=[
+    RunningSummary]))
+
+initial_summary_prompt_text = """请根据以上对话内容，生成一个简洁的摘要，用于帮助后续对话理解上下文。
+
+要求：
+1. 保留用户姓名、身份、目标、偏好和重要结论。
+2. 保留对后续对话仍然有用的重要信息。
+3. 忽略已经完成且对后续对话没有帮助的一次性内容。
+4. 只输出摘要内容，不要添加任何额外说明。
+
+摘要："""
+
+existing_summary_prompt_text = """这是目前的对话摘要：
+
+{existing_summary}
+
+请结合上面的新消息，生成一个新的完整摘要。
+
+要求：
+1. 新摘要完全替换旧摘要，不要简单追加。
+2. 旧摘要中的重要事实必须保留，包括用户姓名、身份、目标、偏好和重要结论。
+3. 除非新消息明确修改，否则不要删除或改变旧摘要中的重要信息。
+4. 合并新消息中的重要信息，删除重复和无关内容。
+5. 只输出新的摘要内容，不要添加任何额外说明。
+
+新摘要："""
+
+final_prompt_text = """你是一位智能助理。
+
+以下是之前对话的摘要，可帮助你理解上下文：
+
+摘要：
+{summary}
+"""
+
+# 首次生成摘要
+initial_summary_prompt = ChatPromptTemplate.from_messages(
+    [
+        ("placeholder", "{messages}"),  # placeholder 才是专门用来把消息列表原样插入 ChatPrompt
+        ("user", initial_summary_prompt_text),
+    ]
+)
+
+# 在已有摘要基础上更新摘要
+existing_summary_prompt = ChatPromptTemplate.from_messages(
+    [
+        ("placeholder", "{messages}"),
+        ("user", existing_summary_prompt_text),
+    ]
+)
+
+# 最终调用模型时，将摘要和未被总结的消息一起传入
+final_prompt = ChatPromptTemplate.from_messages(
+    [
+        ("system", final_prompt_text),
+        ("placeholder", "{messages}"),
+    ]
+)
+
+"""
+ context 是一个 RunningSummary 对象
+     summary: 当前的摘要文本。
+     summarized_message_ids: 已经被包含在摘要中的消息ID集合。
+     last_summarized_message_id: 最后一条被摘要的消息ID。
+
+ 有了这些信息，SummarizationNode 在下次运行时就能只处理新消息，而不是把旧消息再摘要一遍，从而显著提升效率。
+"""
+
+summarization_node = SummarizationNode(
+    token_counter=lambda messages: count_tokens_approximately(
+        messages,
+        chars_per_token=2.0,
+    ),
+    model=llm.bind(max_tokens=128),
+    max_tokens=500,
+    max_tokens_before_summary=150,
+    max_summary_tokens=128,
+    initial_summary_prompt=initial_summary_prompt,
+    existing_summary_prompt=existing_summary_prompt,
+    final_prompt=final_prompt,
+    input_messages_key="messages",  # 读主消息
+    output_messages_key="messages",  # 也写回主消息 → 触发替换/删除， 这样下一个节点的 state 输入会是SummaryState
+)
+
+
+# 模型调用节点：对压缩过的历史消息进行问答
+def call_llm(state: SummaryState): # 如果 output_messages_key 没有设置为messages state 就是 LLMInputState
+    response = llm.invoke(state["messages"])
+    return {
+        "messages": [response],
+    }
+
+
+# 构建 LangGraph 的流程图
+builder = StateGraph(state_schema=SummaryState)
+
+builder.add_node("summarization_node", summarization_node)
+builder.add_node("call_llm", call_llm)
+
+builder.add_edge("__start__", "summarization_node")
+builder.add_edge("summarization_node", "call_llm")
+
+builder.add_edge("call_llm", "__end__")
+
+# 编译图
+graph = builder.compile(checkpointer=checkpointer)
+
+# ========== 流程调用 ==========
+config = {"configurable": {"thread_id": "11111211"}}
+
+for i, msg in enumerate([
+    "你好，我叫青雀，我是一个大模型开发",
+    "请写一首关于猫的诗",
+    "现在也请为狗写一首诗",
+    "你还记得我叫什么名字吗？"
+]):
+    result = graph.invoke({"messages": [{"type": "user", "content": msg}]}, config)
+
+    print('-------')
+    print('-------')
+    print('-------')
+    print('-------')
+    print('-------')
+    print('-------')
+    print('-------')
+    print(f'--第{i}轮---')
+    print(f'--{msg}---')
+    print('-------')
+    for item in result["messages"]:
+        item.pretty_print()
+
+```
 
 
 
@@ -5320,13 +6102,13 @@ def _should_stream(self, *, async_, run_manager=None, **kwargs):
 **当 `_should_stream` 返回 True，`invoke` 内部其实是这么干的：**
 
 ```python
-def invoke(self, input, ...):
-    if self._should_stream(...):
+def invoke(self, input, **kwargs):
+    if self._should_stream(kwargs):
         # 偷偷把 stream 收集成一个最终结果返回
-        chunks = [c for c in self.stream(input, ...)]
+        chunks = [c for c in self.stream(input, **kwargs)]
         return generate_from_stream(iter(chunks))
     # 否则才走真正的非流式 HTTP 请求
-    return self._generate(...)
+    return self._generate(input, **kwargs)
 ```
 
 所以在节点里写 `llm.invoke(...)`，代码看起来是"一次性调用"，但 LangGraph 注入的 callback 让它触发了 `stream` 路径，每个 token 都会通过 `on_llm_new_token` 冒泡到 `stream_mode="messages"`。
@@ -6087,5 +6869,410 @@ def summarize(state: MessagesState) -> MessagesState:
 
 **管道+自定义+llm.stream** 可能**比较直观**一点和 **好控制**，如果采用invoke让langgraph内部自己帮你处理流式输出，尤其是多智能体的方式下比较**黑盒**；
 
+
+
+
+
 # interrupt 人机交互
 
+要在代理或工作流中审核、编辑和批准工具调用，请使用中断来暂停图表并等待人工输入。中断使用 LangGraph 的持久层（该层会保存图表状态）无限期暂停图表执行，直到恢复为止。
+
+
+
+## 暂停使用
+
+动态中断（也称为动态断点）根据图表的当前状态触发。您可以通过在适当的位置调用`interrupt`函数来设置动态中断。图表将暂停，以便人工干预，然后根据人工输入恢复图表。这对于审批、编辑或收集其他上下文等任务非常有用。
+
+
+
+**流式循环只负责收集中断；流式遇到中断必然结束；循环外统一处理并恢复；恢复是一次全新的调用周期，从 checkpointer 精确续跑。这就是最稳健、最不会出错的标准做法。**
+
+
+
+``` python
+from typing import TypedDict, Annotated
+
+from langchain_core.messages import AIMessage
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.graph import StateGraph, START, END, add_messages
+from langgraph.types import interrupt, Command
+
+
+# 1. 定义 State：我们需要一个字段来在节点间传递 days
+class TripState(TypedDict):
+    messages: Annotated[list, add_messages]
+    days: str  # 新增字段，用来存储天数
+
+
+# --- 节点 1: 负责开场白 (副作用) ---
+def start_node(_: TripState):
+    # 这里放你只想执行一次的代码
+    print("\n[AI]: 收到，正在为你规划去‘云南’的旅行...")
+    # 这个节点不返回 messages，只负责打印和过渡
+    return {}
+
+
+# --- 节点 2: 负责提问 + 生成 ---
+def planner_node(_: TripState):
+    # 1. 中断逻辑
+    # 第一次运行：在这里暂停
+    # 恢复运行：直接从这里拿到值，继续往下走，不会回头去跑 start_node
+    days = interrupt("请问你打算去几天？")
+
+    print(f"[AI]: 收到，{days}天。正在生成行程...")
+
+    # 2. 生成逻辑
+    # (这里为了演示简单，直接返回文本，实际可用 LLM)
+    content = f"这是为你生成的云南 {days} 天行程：大理 -> 丽江 -> 香格里拉..."
+    return {"messages": [AIMessage(content=content)], "days": days}
+
+
+# --- 构建图 ---
+builder = StateGraph(TripState)
+
+builder.add_node("start_node", start_node)
+builder.add_node("planner_node", planner_node)
+
+# 连线： Start -> Planner -> End
+builder.add_edge(START, "start_node")
+builder.add_edge("start_node", "planner_node")
+builder.add_edge("planner_node", END)
+
+checkpointer = InMemorySaver()
+graph = builder.compile(checkpointer=checkpointer)
+
+
+
+def run_demo():
+    print("\n=== 案例 1: interrupt 函数 (填空模式) ===")
+    config = {"configurable": {"thread_id": "trip_1"}}
+
+    # ========== 阶段 1：消费 stream，只收集 ==========
+    print(">>> 启动任务...")
+    collected = {}
+
+    for chunk in graph.stream(
+        {"messages": []}, config,
+        stream_mode="values", version="v2",
+    ):
+        for intr in chunk.get("interrupts") or ():
+            collected[intr.id] = intr
+
+    # ========== 阶段 2：stream 结束，处理中断 ==========
+    if not collected:
+        print("无中断")
+        return
+
+    resume_map = {}
+    for intr_id, intr in collected.items():
+        print(f"\n[系统暂停] AI 询问: {intr.value}")
+        answer = input("回答: ")
+        resume_map[intr_id] = answer
+
+    # ========== 阶段 3：一次性恢复 ==========
+    print("恢复执行...")
+    result = graph.invoke(Command(resume=resume_map), config)
+    print(result)
+
+if __name__ == '__main__':
+    run_demo()
+
+```
+
+并行执行
+
+``` python
+from typing import TypedDict, Optional
+
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.graph import StateGraph, START, END
+from langgraph.types import interrupt, Command, Interrupt
+
+
+class State(TypedDict):
+    request: str
+    finance_approved: Optional[bool]
+    legal_approved: Optional[bool]
+    result: Optional[str]
+
+
+# ---------- 并行分支 A：财务审批 ----------
+def finance_review(state: State):
+    print(">>> 财务审批中...")
+    decision = interrupt({
+        "type": "finance",
+        "question": f"财务是否批准：{state['request']}？",
+    })
+    return {"finance_approved": decision}
+
+
+# ---------- 并行分支 B：法务审批 ----------
+def legal_review(state: State):
+    print(">>> 法务审批中...")
+    decision = interrupt({
+        "type": "legal",
+        "question": f"法务是否批准：{state['request']}？",
+    })
+    return {"legal_approved": decision}
+
+
+# ---------- 汇聚节点 ----------
+def finalize(state: State):
+    if state.get("finance_approved") and state.get("legal_approved"):
+        return {"result": "✅ 全部通过"}
+    return {"result": "❌ 存在驳回"}
+
+
+builder = StateGraph(State)
+builder.add_node("finance_review", finance_review)
+builder.add_node("legal_review", legal_review)
+builder.add_node("finalize", finalize)
+
+# ⭐ 关键：START 同时扇出到两个节点 → 并行执行
+builder.add_edge(START, "finance_review")
+builder.add_edge(START, "legal_review")
+
+# 两个分支都汇聚到 finalize
+builder.add_edge("finance_review", "finalize")
+builder.add_edge("legal_review", "finalize")
+
+builder.add_edge("finalize", END)
+
+graph = builder.compile(checkpointer=InMemorySaver())
+config = {"configurable": {"thread_id": "req-001"}}
+
+
+def run_demo():
+    print("\n=== 案例 1: interrupt 函数 (填空模式) ===")
+
+    print(">>> 启动任务...")
+
+    # ========== 阶段 1：消费 stream，收集所有中断 ==========
+    collected_interrupts = {}
+
+    for chunk in graph.stream(
+            {"request": "采购一台服务器"},
+            config,
+            stream_mode="values",
+            version="v2",
+    ):
+        # 正常内容渲染（可选）
+        # render(chunk["data"])
+        for intr in chunk.get("interrupts") or ():
+            collected_interrupts[intr.id] = intr  # 用 dict 去重
+
+    # ========== 阶段 2：stream 结束，统一处理中断 ==========
+    if not collected_interrupts:
+        print("无中断，流程已结束")
+        print(graph.get_state(config).values)
+        return
+
+    print(f"\n共收集到 {len(collected_interrupts)} 个中断")
+
+    resume_map = {}  # ← 每次恢复前新建
+    for intr_id, intr in collected_interrupts.items():
+        question = intr.value.get("question", "请审批")
+        intr_type = intr.value.get("type", "unknown")
+
+        user_input = input(f"\n[{intr_type}] {question} (y/N): ").strip().lower()
+        resume_map[intr_id] = (user_input == "y")
+
+    print(f"\n恢复映射: {resume_map}")
+
+    # ========== 阶段 3：一次性恢复所有中断 ==========
+    result = graph.invoke(Command(resume=resume_map), config)
+
+    print("\n=== 最终结果 ===")
+    print(result)
+
+
+if __name__ == '__main__':
+    run_demo()
+
+```
+
+最佳实现：**一个节点一个中断 + 条件自循环边**，避免多轮恢复，**`interrupt()` 是通过抛异常来暂停的。异常一抛，函数立刻退出，后面的 `interrupt()` 根本没机会执行。所以第二个中断在第一次执行时“不存在”，自然收集不到。**
+
+
+
+上面的例子中**恢复**采用 **invoke**，这是阻塞的，如果还需要和开始节点流式输出，那么需要改为 **stream**
+
+``` python
+def run_demo():
+    # ========== 阶段 1：stream 收集 ==========
+    collected = {}
+    for chunk in graph.stream(
+        {"request": "采购一台服务器"}, config,
+        stream_mode="values", version="v2",
+    ):
+        # 渲染正常内容
+        # render(chunk["data"])
+
+        for intr in chunk.get("interrupts") or ():
+            collected[intr.id] = intr
+
+    if not collected:
+        return
+
+    # ========== 阶段 2：循环外处理 ==========
+    resume_map = {}
+    for intr_id, intr in collected.items():
+        # 询问用户，构造 resume_map
+        ...
+
+    # ========== 阶段 3：stream 恢复（保持流式） ==========
+    for chunk in graph.stream(
+        Command(resume=resume_map), config,
+        stream_mode="values", version="v2",
+    ):
+        # 继续渲染正常内容
+        # render(chunk["data"])
+
+        # 兜底：万一恢复后又产生新中断
+        for intr in chunk.get("interrupts") or ():
+            collected[intr.id] = intr
+            # 需要的话，再走一轮恢复
+```
+
+
+
+
+
+## 核心机制
+
+| 概念       | 说明                                               |
+| :--------- | :------------------------------------------------- |
+| **本质**   | `interrupt()` 通过抛出特殊异常暂停图执行           |
+| **暂停时** | Checkpointer 持久化状态，中断载荷返回给调用者      |
+| **恢复时** | `Command(resume=...)` 将值注入，节点**从开头重跑** |
+| **返回值** | `resume` 的值成为 `interrupt()` 的返回值           |
+
+
+
+## 三个必要条件
+
+1. **必须配置 Checkpointer**——否则无法暂停和恢复
+2. **必须指定 `thread_id`**——运行时靠它找到暂停的状态
+3. **中断载荷必须 JSON 可序列化**——字符串、对象、数组都可以
+
+
+
+## 触发与恢复
+
+### 触发（首次调用）
+
+```python
+result = graph.invoke({"messages": [...]}, config)
+# 中断信息在 result["__interrupt__"] 或 stream 的 part["interrupts"]
+```
+
+
+
+### 恢复（再次调用）
+
+```python
+graph.invoke(Command(resume=value), config)  # thread_id 必须相同
+```
+
+
+
+### 恢复的四种形态
+
+| 场景                   | 写法                                            |
+| :--------------------- | :---------------------------------------------- |
+| 单个中断               | `Command(resume=value)`                         |
+| 同节点多个中断，不建议 | `Command(resume=[v1, v2])` 按调用顺序           |
+| 并行中断               | `Command(resume={id1: v1, id2: v2})` 按 ID 映射 |
+| 恢复并改状态           | `Command(update={...}, resume=value)`           |
+| 恢复并跳转             | `Command(resume=value, goto="node")`            |
+
+
+
+## 并行中断（重点）
+
+**识别**：多个节点同时 `interrupt()`，`graph.get_state(config).interrupts` 返回多个对象。
+
+**恢复**：必须用 `{interrupt_id: value}` 映射，**不能只传单值**。
+
+```python
+state = graph.get_state(config)
+resume_map = {intr.id: 业务逻辑(intr.value) for intr in state.interrupts}
+graph.invoke(Command(resume=resume_map), config)
+```
+
+
+
+**前提**：所有并行分支必须汇聚到同一节点，否则状态悬空。
+
+
+
+## 顺序中断 vs 并行中断
+
+| 类型     | 来源               | 恢复方式                      |
+| :------- | :----------------- | :---------------------------- |
+| **顺序** | 同一节点内多次调用 | `Command(resume=[v1, v2])`    |
+| **并行** | 不同节点同时中断   | `Command(resume={id: value})` |
+
+**判断标准**：看中断是否来自**同一节点**——是则用列表，否则用 ID 映射。
+
+
+
+## 硬性约束（踩了必崩）
+
+| 规则                                     | 原因                                   |
+| :--------------------------------------- | :------------------------------------- |
+| ❌ 禁止裸 `try/except` 包裹               | 会吞掉暂停异常，中断无法传递           |
+| ❌ 禁止条件性跳过 `interrupt()`           | 恢复时索引错位，值匹配错误             |
+| ❌ 禁止在循环中直接调用                   | 循环次数不定，中断数量不一致           |
+| ❌ 禁止并行中断用单值恢复                 | 运行时会抛 `RuntimeError`              |
+| ❌ 禁止用 `replay` 替代 `Command(resume)` | replay 会重复执行副作用 + 再次触发中断 |
+
+
+
+## 副作用与幂等性（最关键的工程约束）
+
+因为恢复时节点**从开头重跑**，`interrupt()` 之前的副作用会**重复执行**。
+
+**正确模式**：
+
+```python
+prepare_payment()              # 幂等准备
+interrupt(approval_payload)    # 等待审批
+execute_payment(idempotency_key)  # 带幂等键的实际操作
+```
+
+**原则**：能放到 `interrupt()` 之后的副作用，绝不放前面。
+
+
+
+## 状态检查与操作
+
+```python
+# 查看当前状态
+state = graph.get_state(config)
+state.values          # 当前 State
+state.interrupts      # 所有未决中断
+state.next            # 下一步要执行的节点
+
+# 修改状态
+graph.update_state(config, {"field": "new_value"})
+
+# 查看历史检查点
+for cp in graph.get_state_history(config):
+    print(cp.config, cp.values)
+```
+
+
+
+## 流式输出（v2）
+
+```python
+for part in graph.stream(input, config, stream_mode="values", version="v2"):
+    if part["interrupts"]:
+        for intr in part["interrupts"]:
+            print(intr.id, intr.value)
+```
+
+
+
+`v2` 相比 `v1`：中断载荷从 `__interrupt__` 键移到独立的 `interrupts` 字段，**类型安全 + IDE 友好**。
