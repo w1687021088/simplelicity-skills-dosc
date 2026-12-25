@@ -1818,7 +1818,7 @@ System.out.println(isAdmin.test("admin")); // true
 
 ``` java
 @Test
-public void test03() {
+public void test03Consumer() {
     Stream<String> names = Stream.of("张三", "李四", "王五");
 
     names.forEach(new Consumer<String>() {
@@ -1843,7 +1843,7 @@ public void testMethod(Supplier<String> supplier) {
 }
 
 @Test
-public void test04() {
+public void test04Supplier() {
     Supplier<String> supplier = new Supplier<>() {
         /**
          * get 方法是重写，没有参数，有返回值；
@@ -1863,6 +1863,13 @@ public void test04() {
     //  方法引用写法
     testMethod("abc"::trim);
 
+}
+public void test05Function() {
+    ArrayList<String> names = new ArrayList<>(List.of("张三", "李四", "王五"));
+
+    // Stream<NameObj> nameObjStream = names.stream().map(s -> new NameObj(s));
+    // 相当于
+    System.out.println(names.stream().map(NameObj::new).toList());
 }
 ```
 
@@ -2342,6 +2349,41 @@ public class Test {
         System.out.println(Status.valueOf("SUCCESS"));
     }
 }
+```
+
+### 实战
+
+``` java
+package com.zjw.ref;
+
+import lombok.Getter;
+
+import java.util.Arrays;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+@Getter
+public enum OrderStatus {
+    PENDING(3007, "支付中"),
+    CANCELLED(3008, "取消中"),
+    CONFIRMED(3009, "确认中");
+
+    private final int code;
+    private final String message;
+
+    OrderStatus(int code, String message) {
+        this.code = code;
+        this.message = message;
+    }
+
+    private static final Map<Integer, OrderStatus> CODE_MAP =
+            Arrays.stream(OrderStatus.values()).collect(Collectors.toMap(OrderStatus::getCode, o -> o));
+
+    public static OrderStatus fromCode(int code) {
+        return CODE_MAP.get(code);
+    }
+}
+
 ```
 
 
@@ -5284,6 +5326,619 @@ jdk8 之后是数组+链表+红黑树（提高查询效率）；
 
 
 
+# JDBC
+
+java 的大多数 ORM 的底层都是它
+
+关系型数据库的统一标准
+
+``` java
+package com.zjw.a;
+
+import org.junit.Test;
+
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.util.ArrayList;
+
+public class Dome02Test {
+    @Test
+    public void insertTest01() throws Exception {
+        // 1. 获取连接
+        Connection connection = JDBCUtils.getConnection();
+        // 2. 创建 sql
+        String sql = "insert into category (name) values (?)";
+        if (connection != null) {
+            // 3. 创建预编译对象
+            PreparedStatement preparedStatement = connection.prepareStatement(sql);
+            // 4. 设置参数
+            preparedStatement.setString(1, "测试");
+            // 5. 执行
+            preparedStatement.executeUpdate();
+            // 6. 关闭连接
+            JDBCUtils.close(connection, preparedStatement, null);
+        }
+    }
+    @Test
+    public void updateTest02() throws Exception {
+        // 1. 获取连接
+        Connection connection = JDBCUtils.getConnection();
+        // 2. 创建 sql
+        String sql = "update category set name = ? where id = ?";
+        if (connection != null) {
+            // 3. 创建预编译对象
+            PreparedStatement preparedStatement = connection.prepareStatement(sql);
+            // 4. 设置参数
+            preparedStatement.setString(1, "测试");
+            preparedStatement.setInt(2, 1);
+            // 5. 执行
+            preparedStatement.executeUpdate();
+            // 6. 关闭连接
+            JDBCUtils.close(connection, preparedStatement, null);
+        }
+    }
+    @Test
+    public void deleteTest03() throws Exception {
+        // 1. 获取连接
+        Connection connection = JDBCUtils.getConnection();
+        // 2. 创建 sql
+        String sql = "delete from category where id = ?";
+        if (connection != null) {
+            // 3. 创建预编译对象
+            PreparedStatement preparedStatement = connection.prepareStatement(sql);
+            // 4. 设置参数
+            preparedStatement.setInt(1, 1);
+            // 5. 执行
+            preparedStatement.executeUpdate();
+            // 6. 关闭连接
+            JDBCUtils.close(connection, preparedStatement, null);
+        }
+    }
+    @Test
+    public void queryTest04() throws Exception {
+        // 1. 获取连接
+        Connection connection = JDBCUtils.getConnection();
+        // 2. 创建 sql
+        String sql = "select * from category where id = ?";
+        if (connection != null) {
+            // 3. 创建预编译对象
+            PreparedStatement preparedStatement = connection.prepareStatement(sql);
+            // 4. 设置参数
+            preparedStatement.setInt(1, 1);
+            // 5. 执行
+            ResultSet resultSet = preparedStatement.executeQuery();
+
+            ArrayList<String> strings = new ArrayList<>();
+
+            while (resultSet.next()) {
+                strings.add(resultSet.getString("name"));
+                System.out.println(resultSet.getInt("id") + "\t" + resultSet.getString("name"));
+            }
+
+            System.out.println(strings);
+            // 6. 关闭连接
+            JDBCUtils.close(connection, preparedStatement, null);
+        }
+    }
+    @Test
+    public void batchTest05() throws Exception {
+        // 1. 获取连接
+        Connection connection = JDBCUtils.getConnection();
+        // 2. 创建 sql
+        String sql = "insert into category (name) values (?)";
+        if (connection != null) {
+            // 3. 创建预编译对象
+            PreparedStatement preparedStatement = connection.prepareStatement(sql);
+
+            // 4. 设置参数
+            for (int i = 0; i < 1000; i++) {
+                // 4.1 设置参数
+                preparedStatement.setString(1, "测试" + i);
+                // 4.2 添加到批处理
+                preparedStatement.addBatch();
+            }
+            // 5. 执行批处理
+            preparedStatement.executeBatch();
+            // 6. 关闭连接
+            JDBCUtils.close(connection, preparedStatement, null);
+        }
+        
+    }
+}
+
+```
+
+连接池
+
+``` java
+package com.zjw.a;
+
+import com.alibaba.druid.pool.DruidDataSourceFactory;
+
+import javax.sql.DataSource;
+import java.io.InputStream;
+import java.sql.Connection;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.Properties;
+
+public class JDBCUtils {
+    private static DataSource dataSource;
+
+    static {
+        try {
+            Properties properties = new Properties();
+            InputStream in = JDBCUtils.class.getClassLoader().getResourceAsStream("druid.properties");
+            properties.load(in);
+            // 加载druid.properties文件，并解析
+            dataSource = DruidDataSourceFactory.createDataSource(properties);
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+		// 每次是从池里借一个已经建好的连接，避免每次都要重新创建链接和销毁链接等开销；
+    public static Connection getConnection() {
+        try {
+          	// 从池队列取一个 Connection → 直接返回
+            return dataSource.getConnection();
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        return null;
+    }
+		// 用完 close() 不是真关，是还回池里。下次别人直接借走，不重新建。
+    public static void close(Connection connection, Statement statement, ResultSet resultSet) {
+        if (connection != null) {
+            try {
+                connection.close();
+            } catch (SQLException e) {
+                e.printStackTrace();
+            }
+        }
+        if (statement != null) {
+            try {
+                statement.close();
+            } catch (SQLException e) {
+                e.printStackTrace();
+            }
+        }
+        if (resultSet != null) {
+            try {
+                resultSet.close();
+            } catch (Exception e) {
+                e.printStackTrace();
+            }
+        }
+    }
+}
+
+```
+
+配置表
+
+``` properties
+# 驱动
+driver=com.mysql.cj.jdbc.Driver
+# URL
+url=jdbc:mysql://localhost:3306/domesql03?rewriteBatchedStatements=true
+# 用户名
+username=root
+# 密码
+password=12345678
+# 初始连接数
+initialSize=5
+# 最大连接数
+maxActive=20
+# 最大等待时间
+maxWait=50000
+```
+
+### Statement 和 PreparedStatement 的区别
+
+**`Statement` 是把 SQL 拼成完整字符串再执行，适用于一般执行 DDL 等操作；`PreparedStatement` 是先写带 `?` 的 SQL 模板，再把参数单独传进去。**
+
+
+
+### 连接池
+
+**连接池 = 连接复用。提前建好、借还循环、代理改写 `close()`（close 并不销毁，只做归还）。JDBC 管“怎么执行 SQL”，连接池管“连接从哪来、怎么复用”。**
+
+**DriverManager 每次都要建立链接，以及用完真关闭，连接池每次借和还。**
+
+
+
+
+
+# 反射
+
+反射是 java 提供的一种机制；反射偏低层；为了灵活操作对象，
+
+**Java 是静态类型、静态编译到字节码，再由 JVM 运行时 JIT 编译执行；反射就是给“编译期定死”留的运行时活口。**
+
+其他的对象
+
+``` java
+class 文档： Class 对象；
+
+构造方法： Constructor 对象；
+
+属性：Field 对象
+
+成员方法：Method 对象；
+```
+
+反射概述：解刨 class 对象的技术；
+
+​	a. 解刨属性；
+
+​	b. 解刨构造方法；
+
+​	c. 解刨方法；
+
+
+
+反射是解刨 class 对象，能解刨属性、构造、方法；
+
+## 获取class类
+
+### 方式一：Objec.getClass方法
+
+不通用
+
+``` java
+Person person = new Person("zjw", 18);
+
+Class<? extends Person> aClass = person.getClass();
+System.out.println(aClass);
+```
+
+### 方式二：静态属性class
+
+jvm 为基本类型以及引用类型都默认提供一个共同的静态属性
+
+``` java
+int.class, String.clsss, 自定义对象 Person.class;
+```
+
+``` java
+System.out.println(Person.class);
+```
+
+### 方式三：Class类中的 ForName方法
+
+最通用的写法
+
+``` java
+try {
+  	// 这一步相当于 是 Person类
+    Class<?> aClass = Class.forName("com.zjw.ref.Person");
+    System.out.println(aClass);
+} catch (ClassNotFoundException e) {
+    e.printStackTrace();
+}
+```
+
+``` java
+public void test() throws Exception {
+    Properties properties = new Properties();
+    InputStream in = AClassTest.class.getClassLoader().getResourceAsStream("getclass.properties");
+    properties.load(in);
+    String classname = properties.getProperty("classname");
+    System.out.println(classname);
+}
+
+// getclass.properties
+classname=com.zjw.ref.Person
+
+```
+
+## 构造方法
+
+``` java
+public void test() throws Exception {
+  	// 这一步相当于 是 Person类
+    Class<?> aClass = Class.forName("com.zjw.ref.Person");
+  
+  	// 获取所有的构造方法
+    Constructor<?>[] constructors = aClass.getDeclaredConstructors();
+    for (Constructor<?> constructor : constructors) {
+        System.out.println(constructor);
+    }
+
+    /*
+     * getDeclaredConstructor() 获取无参构造方法
+     * getDeclaredConstructor(String.class)  获取有参构造方法，至于是哪个构造方法，取决于参数类型
+     * */
+    Constructor<?> constructor01 = aClass.getDeclaredConstructor(String.class);
+    System.out.println(constructor01); // private com.zjw.ref.Person(java.lang.String)
+
+    Constructor<?> constructor02 = aClass.getDeclaredConstructor(String.class, int.class);
+    System.out.println(constructor02); // public com.zjw.ref.Person(java.lang.String,int)
+
+    Constructor<?> constructor03 = aClass.getDeclaredConstructor();
+    System.out.println(constructor03); // public com.zjw.ref.Person()
+}
+
+```
+
+### new
+
+``` java
+
+/*
+* newInstance()  相当于 new对象
+* */
+// Person person = (Person)constructor01.newInstance("zhangsan"); // 相当于 new person("zhangsan");
+Person person = (Person)constructor02.newInstance("zhangsan", 18); // 相当于 new person("zhangsan", 18);
+// Person person = (Person)constructor03.newInstance(); // 相当于 new person();
+System.out.println(person);
+```
+
+修改私有权限
+
+``` java
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+public class Person {
+    private String name;
+    private int age;
+		// 私有构造，无法通过 new 创建
+    private Person(String name) { 
+        this.name = name;
+    }
+
+    private void show() {
+        System.out.println("show");
+    }
+}
+
+
+public void test02() throws Exception {
+    Class<Person> personClass = Person.class;
+
+    Constructor<Person> constructor = personClass.getDeclaredConstructor(String.class);
+		
+  	// 设置构造方法可访问, 解除私有权限
+    constructor.setAccessible(true);
+
+    Person person = constructor.newInstance("zhangsan");
+
+    System.out.println(person);
+}
+```
+
+## 方法
+
+### 获取所有方法
+
+``` java
+public void test() throws Exception {
+    Class<?> person = Class.forName("com.zjw.ref.Person");
+
+    // 获取所有的方法
+    Method[] declaredMethods = person.getDeclaredMethods();
+    for (Method declaredMethod : declaredMethods) {
+        System.out.println(declaredMethod);
+    }
+    // public java.lang.String com.zjw.ref.Person.getName()
+    // public boolean com.zjw.ref.Person.equals(java.lang.Object)
+    // public java.lang.String com.zjw.ref.Person.toString()
+    // public int com.zjw.ref.Person.hashCode()
+    // public void com.zjw.ref.Person.setName(java.lang.String)
+    // private void com.zjw.ref.Person.show()
+    // protected boolean com.zjw.ref.Person.canEqual(java.lang.Object)
+    // public int com.zjw.ref.Person.getAge()
+    // public void com.zjw.ref.Person.setAge(int)
+}
+```
+
+### 执行方法
+
+``` java
+public void test() throws Exception {
+    Class<?> person = Class.forName("com.zjw.ref.Person");
+    /*
+     * getDeclaredMethod: 获取指定名称的方法
+     * */
+    Method getAgeMethod = person.getDeclaredMethod("getAge");
+    Method setAgeMethod = person.getDeclaredMethod("setAge", int.class);
+    // 创建对象 相当于 ne Person("张三", 18);
+    Person object = (Person) person.getDeclaredConstructor(String.class, int.class).newInstance("张三", 18);
+    /*
+     * invoke: 调用方法
+     * */
+    // 调用方法
+    System.out.println(getAgeMethod.invoke(object)); // 18
+
+    setAgeMethod.invoke(object, 20);
+    System.out.println(getAgeMethod.invoke(object)); // 20
+}
+```
+
+### 解除权限方法
+
+``` java
+public void test() throws Exception {
+    Class<?> person = Class.forName("com.zjw.ref.Person");
+    /*
+    * 反射访问私有方法
+    * */
+    Method showMethod = person.getDeclaredMethod("show");
+    Object object = person.getDeclaredConstructor(String.class, int.class).newInstance("张三", 18);
+    // 暴力解除私有方法的访问限制
+    showMethod.setAccessible(true);
+    showMethod.invoke(object);
+}
+```
+
+## 属性
+
+### 获取所有属性
+
+``` java
+public void test() throws Exception {
+    Class<?> person = Class.forName("com.zjw.ref.Person");
+    Field[] fields = person.getDeclaredFields();
+
+    for (Field field : fields) {
+        System.out.println(field);
+    }
+    // private java.lang.String com.zjw.ref.Person.name
+    // private int com.zjw.ref.Person.age
+}
+```
+
+### 取值
+
+``` java
+public void test() throws Exception {
+    Class<?> person = Class.forName("com.zjw.ref.Person");
+    Field nameField = person.getDeclaredField("name");
+
+    // new 对象
+    Object object = person.getDeclaredConstructor(String.class, int.class).newInstance("张三", 18);
+
+    // 暴力破坏
+    nameField.setAccessible(true);
+
+    // 获取 name 字段的值
+    System.out.println(nameField.get(object));
+}
+```
+
+# 注解
+
+``` java
+1.引用数据类型:
+  类 数组 接口 枚举 注解 Record
+      
+2.jdk1.5版本出现的->一个引用数据类型
+       和类,接口,枚举是同一个层次的
+     
+       引用数据类型:类 数组  接口 枚举 注解  Record
+3.作用:
+        说明:对代码进行说明,生成API文档
+            
+        检查:检查代码是否符合条件   @Override(会用) @FunctionalInterface 
+            
+        分析:对代码进行分析,起到了代替配置文件的作用(会用)
+            
+4.JDK中的注解:
+        @Override  ->  检测此方法是否为重写方法
+           jdk1.5版本,支持父类的方法重写
+           jdk1.6版本,支持接口的方法重写
+        @Deprecated -> 方法已经过时,不推荐使用
+                       调用方法的时候,方法上会有横线,但是能用
+        @SuppressWarnings->消除警告  @SuppressWarnings("all")
+```
+
+注解注意事项:
+      1.空注解可以直接使用->空注解就是注解中没有任何的属性
+      2.不同的位置可以使用一样的注解,但是同样的位置不能使用一样的注解
+      3.使用注解时,如果此注解中有属性,注解中的属性一定要赋值,如果有多个属性,用,隔开
+        如果注解中的属性有数组,使用{}
+      4.如果注解中的属性值有默认值,不用重新赋值,反之必须赋值
+      5.如果注解中只有一个属性,并且属性名叫value,那么使用注解的时候,属性名不用写,直接写值
+        (包括单个类型,还包括数组)
+
+```java
+@Deprecated // 标识过时，还是可以使用
+
+@SuppressWarnings("all") // 禁用所有警告
+```
+
+## 自定义注解
+
+``` java
+package com.zjw.ref;
+
+import org.junit.Test;
+
+@Book(bookName = "Java", bookAuthor = {"zjw"}, bookPrice = 100, count = 10)
+@Book1("Java")
+public class DomeTest {
+    @Test
+    public void test() throws Exception {
+        Student student = new Student();
+
+        student.study();
+    }
+    @Book(bookName = "Java", bookAuthor = {"zjw1"}, bookPrice = 1000)
+    public void test1() {}
+}
+
+```
+
+### 解析
+
+后面的基本上是由框架解析的；
+
+注解的解析涉及到反射；`AnnotatedElement 接口` 它的实现类都是反射相关的对象类；
+
+**手动解析：**
+
+``` java
+public void test() throws Exception {
+    Class<?> Dome = Class.forName("com.zjw.ref.Dome");
+    // 如果此元素上存在指定类型的注释，则返回true，否则返回false。这种方法主要是为了方便地访问标记注释而设计的
+    boolean b = domeTest.isAnnotationPresent(Book.class);
+
+    if (b) {
+        Book book = Dome.getAnnotation(Book.class); // 获取注解
+
+        // 获取注解的属性值
+        System.out.println(book.bookName());
+        System.out.println(Arrays.toString(book.bookAuthor()));
+        System.out.println(book.bookPrice());
+    }
+}
+
+@Book(bookName = "Java", bookAuthor = {"zjw", "lyq"}, bookPrice = 100, count = 120)
+public class Dome {
+    public void test() throws Exception {
+    }
+}
+
+
+// 注解的元素类型只能是八种基本数据类型，String 类型， Class 类型， 枚举类型，注解类型，以上类型的一维数组
+// 注解的属性都是一个一个的抽象方法，但是使用的时候和属性的方式一样；
+@Retention(RetentionPolicy.RUNTIME)
+public @interface Book {
+    String bookName();
+    String[] bookAuthor();
+    double bookPrice();
+    int count() default 10;
+}
+
+```
+
+### 元注解
+
+``` java
+1.概述:管理注解的注解
+2.从哪些方面管理呢:
+  a.管理注解的使用位置
+  b.管理注解的生命周期
+3.常用的元注解:
+  @Target:管理注解的使用位置: ElementType[] value()
+      a.ElementType:是一个枚举
+        TYPE:控制注解能在类上使用
+        FIELD:控制注解能在属性上使用
+        METHOD:控制注解能在方法上使用
+        PARAMETER:控制注解能在参数上使用
+        CONSTRUCTOR:控制注解能在构造上使用  
+            
+  
+  @Retention:管理注解的生命周期:RetentionPolicy value()
+      a.RetentionPolicy:是一个枚举  
+        SOURCE:控制注解能在源码中出现
+        CLASS:控制注解能在class文件中出现
+        RUNTIME:控制注解能在内存中出现
+```
+
 # 数据结构
 
 ## 栈
@@ -5305,6 +5960,435 @@ jdk8 之后是数组+链表+红黑树（提高查询效率）；
 1. 单向链表：一个节点由两部分构成，第一部分数据域（放数据），第二部分指针域（存下一个节点地址），集合底层如果使用单向链表，不保证元素有序；
 
 2. 双向链表：指针域（存上一个节点地址），数据域（放数据），指针域（存下一个节点地址），能保证有序；
+
+# SpringBoot
+
+IOC：
+
+控制反转，对Bean 生命周期进行管理；
+
+AOP：
+
+将非业务代码（事务、日志、数据校验）和业务代码分离解耦；
+
+
+
+3.5.10POM 配置
+
+``` xml
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <!-- 继承spring-boot父项目：所有 spring 项目都要继承 -->
+    <parent>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-parent</artifactId>
+        <version>3.5.10</version>
+        <relativePath/> <!-- lookup parent from repository -->
+    </parent>
+
+    <!-- maven项目自己项目的坐标 -->
+    <groupId>com.zjw</groupId>
+    <artifactId>demo10</artifactId>
+    <version>0.0.1-SNAPSHOT</version>
+
+    <!-- 项目名称 -->
+    <name>demo10</name>
+    <!-- 项目描述 -->
+    <description>demo10</description>
+
+    <!-- 项目属性 -->
+    <properties>
+        <java.version>17</java.version>
+    </properties>
+
+    <!-- 项目依赖：子模块都继承父项目的依赖 -->
+    <dependencies>
+        <!--
+            spring-boot-starter-web： 场景启动器（包含 web 项目所需的所有依赖）。
+
+            包含了很多的启动器，比如有：
+                tomcat：tomcat 服务器
+                Jackson组件：JSON工具
+                spring-web：web 依赖
+                spring-webmvc：webmvc 依赖
+        -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-web</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <optional>true</optional>
+        </dependency>
+        <!--
+         spring-boot-starter-test: 测试启动器，集成了 JUnit 框架，进行单元测试。
+         -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+        </plugins>
+    </build>
+
+</project>
+
+```
+
+## 核心注解
+
+``` java
+@Controller // 声明一个控制器，并对象纳入 IOC 容器里被管理。
+
+@ResponseBody // 响应体
+
+@RestController // 声明一个控制器，并纳入 IOC 容器里被管理。 包含 Controller + ResponseBody
+
+@RequestMapping("/hello") // 声明一个路径映射，用于客户端访问。
+
+@SpringBootApplication // 声明一个 SpringBoot 应用程序。
+
+@GetMapping // 声明一个 Get 路径映射，用于客户端访问。
+@PostMapping // 声明一个 Post 路径映射，用于客户端访问。
+@PutMapping // 声明一个 Put 路径映射，用于客户端访问。
+@DeleteMapping // 声明一个 Delete 路径映射，用于客户端访问。
+```
+
+### @RequestMapping
+
+声明一个路径映射，用于客户端访问。
+
+#### 精确匹配
+
+``` java
+@RequestMapping("/user")
+
+@GetMapping(value = {"/list"})
+```
+
+#### 模糊匹配
+
+``` java
+@RequestMapping("/user/*") // 只能匹配单层 /user/a
+
+@RequestMapping("/user/**") // 能匹配多层 /user/a/b/c
+```
+
+
+
+#### 完整路径
+
+如果类+方法都添加 **路径映射** 则，路由规则 是父路径+ 子路径
+
+``` java
+@RestController
+@RequestMapping("/user")
+public class SysUserController {
+    @GetMapping(value = {"/list"}) // 访问 /user/list
+    public List<SysUser> findSysUserList() {}
+```
+
+
+
+#### 请求限制
+
+``` java
+@RestController
+@RequestMapping("/user")
+public class SysUserController {
+  	// 可以 get 请求也可以 post 请求
+    @RequestMapping(value = "/list", method = { RequestMethod.GET, RequestMethod.POST }) 
+    public List<SysUser> findSysUserList() {}
+```
+
+
+
+#### 简化注解
+
+``` java
+@GetMapping // 声明一个 Get 路径映射，用于客户端访问。
+@PostMapping // 声明一个 Post 路径映射，用于客户端访问。
+@PutMapping // 声明一个 Put 路径映射，用于客户端访问。
+@DeleteMapping // 声明一个 Delete 路径映射，用于客户端访问。
+```
+
+
+
+### @Controller
+
+声明一个控制器，并对象纳入 IOC 容器里被管理。
+
+``` java
+@Controller
+public class HelloController {
+}
+```
+
+声明路径
+
+```java
+@Controller
+@RequestMapping("/demo") // 父路径
+public class HelloController {
+  	@ResponseBody
+    @RequestMapping(value = "/hello", method = RequestMethod.GET)
+    public String hello() {
+        return "hello world";
+    }
+}
+```
+
+访问路径 **http://127.0.0.1:8080/demo/hello** 
+
+
+
+#### RestController控制器
+
+包含了 `Controller` + `ResponseBody`，否则每个请求方法，都要加。
+
+``` java
+package com.zjw.demo10.controller;
+
+import org.springframework.web.bind.annotation.*;
+
+@RestController // 声明一个控制器，并对象纳入 IOC 容器里被管理。 包含了 Controller + ResponseBody，否则每个请求方法 都要
+@RequestMapping("/demo") // 声明一个父路径映射
+public class HelloController {
+    /*
+     * 声明一个路径映射，用于客户端访问。
+     *
+     * method = RequestMethod.GET 表示只响应 GET 请求
+     * */
+    @RequestMapping(value = "/hello", method = RequestMethod.GET)
+    public String hello() {
+        return "hello world";
+    }
+
+    /*
+     * 相当于 @RequestMapping(value = "/get", method = RequestMethod.GET)
+     * */
+    @GetMapping(value = "/get")
+    public String hi() {
+        return "hi world";
+    }
+
+    /*
+     * 相当于 @RequestMapping(value = "/post", method = RequestMethod.POST)
+     * */
+    @PostMapping(value = "/post")
+    public String post() {
+        return "post world";
+    }
+
+    /*
+     * 相当于 @RequestMapping(value = "/put", method = RequestMethod.PUT)
+     * */
+    @PutMapping(value = "/put")
+    public String put() {
+        return "put world";
+    }
+
+    /*
+     * 相当于 @RequestMapping(value = "/delete", method = RequestMethod.DELETE)
+     * */
+    @DeleteMapping(value = "/delete")
+    public String delete() {
+        return "delete world";
+    }
+}
+```
+
+
+
+### @RequestParam
+
+请求参数
+
+#### 是否必填
+
+默认是 `true`；
+
+``` java
+public List<SysUser> findSysUserList(@RequestParam(required = true) String phone, Integer status) 
+```
+
+
+
+#### 参数重命名
+
+```java
+public List<SysUser> findSysUserList(@RequestParam("aliasPhone") String phone, Integer status) 
+```
+
+
+
+#### 默认值
+
+``` java
+public List<SysUser> findSysUserList(@RequestParam(defaultValue = "13400001111") String phone, Integer status) 
+```
+
+
+
+#### 多参数
+
+这种，默认会通过 set 去设置参数；
+
+``` java
+public List<SysUser> findSysUserList(
+        SysUser sysUser
+) {
+    return data.listUsers(sysUser.getUsername(), sysUser.getPhone(), sysUser.getStatus());
+}
+```
+
+
+
+### @PathVariable
+
+路径参数
+
+``` java
+@GetMapping(value = "/detail/{userId}") // userId 和 id 不一样，则必须要注解声明
+public SysUser getSysUserDetail(@PathVariable(value = "userId") Long id) {
+    return SysUserDataUtil.getUserById(id);
+}
+@GetMapping(value = "/detail/{id}") // 一样则，可以免写
+public SysUser getSysUserDetail(@PathVariable Long id) {
+    return SysUserDataUtil.getUserById(id);
+}
+```
+
+
+
+#### 必填
+
+默认 `true`
+
+``` java
+public SysUser getSysUserDetail(@PathVariable(value = "userId", required = true) Long id) {
+    return SysUserDataUtil.getUserById(id);
+}
+```
+
+
+
+
+
+### @RequestBody
+
+**把 HTTP 请求体（body）里的内容，读出来并转换成 Java 对象。一般用于 Post 和 Put， Get 和 Delete 不要用。**
+
+HTTP 请求分两部分：
+
+```text
+POST /users HTTP/1.1
+Content-Type: application/json
+
+{"username":"张三","password":"123456"}
+```
+
+上面空行**之后**的 `{"username":"张三",...}` 就是**请求体**。
+
+`@RequestBody` 告诉 Spring：
+
+> 把这个请求体按 `Content-Type`（比如 JSON）反序列化成 `SysUser` 对象，塞进参数里。
+
+```java
+@PostMapping("/user")
+public SysUser add(@RequestBody SysUser sysUser) {
+    // sysUser 已经从 JSON 转好了
+}
+```
+
+没有 `@RequestBody`，Spring 不会去读请求体，`sysUser` 会是空对象或绑定失败。
+
+
+
+### @RequestHeader
+
+用来**读取 HTTP 请求头（header）里的值**，和 `@RequestParam` 类似，只是数据来源不同。
+
+请求头长这样：
+
+```text
+GET /users HTTP/1.1
+Host: localhost:8080
+Authorization: Bearer xxx
+Content-Type: application/json
+X-Request-Id: abc123
+```
+
+
+
+Controller 里取：
+
+```java
+@GetMapping("/users")
+public List<SysUser> list(
+        @RequestHeader("Authorization") String auth,
+        @RequestHeader("X-Request-Id") String requestId) {
+    ...
+}
+```
+
+Spring 会按 header 名把值塞进参数。
+
+
+
+### HttpServletRequest
+
+`HttpServletRequest` 是 **Servlet 规范里的对象，代表“当前这一次 HTTP 请求”**。请求进来时，Tomcat 会创建一个 `HttpServletRequest` 实例，里面装着这次请求的所有信息，然后一路传给你的代码。
+
+```java
+@GetMapping("/demo")
+public String demo(HttpServletRequest request) {
+    // 请求方法
+    String method = request.getMethod();          // GET / POST
+
+    // 请求 URL 和路径
+    String url = request.getRequestURL().toString();
+    String uri = request.getRequestURI();         // /demo
+    String query = request.getQueryString();      // a=1&b=2
+
+    // 请求头
+    String auth = request.getHeader("Authorization");
+    String ua = request.getHeader("User-Agent");
+
+    // 查询参数 ?a=1&b=2
+    String a = request.getParameter("a");
+    String[] bs = request.getParameterValues("b");
+
+    // 请求体（原始流，一般不用手读）
+    // request.getInputStream()
+
+    // Session
+    HttpSession session = request.getSession();
+    session.setAttribute("user", "张三");
+
+    // Cookie
+    Cookie[] cookies = request.getCookies();
+
+    // 客户端 IP
+    String ip = request.getRemoteAddr();
+
+    return "ok";
+}
+```
+
+基本就是：**方法、URL、参数、头、body、session、cookie、IP** 全在里面。
 
 
 
