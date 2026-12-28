@@ -3263,7 +3263,7 @@ System.out.println("字符串小写: " + str.toLowerCase());
 
 ### equals（常用）
 
-java 底层有一个**“字符串常量池”**，字面量 `"hello world"` 会被缓存，`str` 和字面量指向了同一个内存地址。
+java 底层有一个**字符串常量池**，字面量 `"hello world"` 会被缓存，`str` 和字面量指向了同一个内存地址。
 
 **但这是极其危险的！** 只要你的字符串是从数据库查出来的、前端传过来的、或者经过拼接（`+`）产生的，它的地址就不一样了。如果你用 `==` 判断，就会莫名其妙变成 `false`，导致严重的 Bug。
 
@@ -6049,23 +6049,6 @@ AOP：
 
 ## 核心注解
 
-``` java
-@Controller // 声明一个控制器，并对象纳入 IOC 容器里被管理。
-
-@ResponseBody // 响应体
-
-@RestController // 声明一个控制器，并纳入 IOC 容器里被管理。 包含 Controller + ResponseBody
-
-@RequestMapping("/hello") // 声明一个路径映射，用于客户端访问。
-
-@SpringBootApplication // 声明一个 SpringBoot 应用程序。
-
-@GetMapping // 声明一个 Get 路径映射，用于客户端访问。
-@PostMapping // 声明一个 Post 路径映射，用于客户端访问。
-@PutMapping // 声明一个 Put 路径映射，用于客户端访问。
-@DeleteMapping // 声明一个 Delete 路径映射，用于客户端访问。
-```
-
 ### @RequestMapping
 
 声明一个路径映射，用于客户端访问。
@@ -6390,8 +6373,180 @@ public String demo(HttpServletRequest request) {
 
 基本就是：**方法、URL、参数、头、body、session、cookie、IP** 全在里面。
 
+### HttpServletResponse
+
+```java
+@RestController
+@RequestMapping("/user")
+public class SysUserController {
+    @GetMapping("/a")
+    public void a(HttpServletResponse response, HttpServletRequest request) throws Exception {
+        response.setContentType("text/plain;charset=UTF-8");
+        response.getWriter().write("返回一个文本...");
+    }
+}
+
+```
+
+## 转发与重定向
+
+### 转发
+**特点：**
+服务器内部，同一个请求，浏览器地址相同；
+```java
+
+@Controller // 最转发必须用 Controller ，而不是 RestController， 是 @Controller 和 @ResponseBody 的结合体。它会让所有方法的返回值都直接作为响应体（数据）输出给浏览器，而不会交给视图解析器去处理跳转逻辑。
+@RequestMapping("/user")
+public class SysUserController {
+
+    @GetMapping("/to1")
+    public String getTo1() {
+        return "forward:/user/to2";
+    }
+    @GetMapping("/to2")
+    @ResponseBody // Controller有个规矩，成员方法返回的字符串，Spring 会当成“页面名字”去找页面，而不是当成内容直接输出。给目标方法加上 @ResponseBody，返回值是响应体，不是视图名
+    public String getTo2() {
+        return "222";
+    }
+}
+
+```
+
+### 重定向
+**特点：**
+服务器内部也可以外部，不同一个请求，浏览器地址不相同；
+
+```java
+
+@Controller // 最转发必须用 Controller ，而不是 RestController， 是 @Controller 和 @ResponseBody 的结合体。它会让所有方法的返回值都直接作为响应体（数据）输出给浏览器，而不会交给视图解析器去处理跳转逻辑。
+@RequestMapping("/user")
+public class SysUserController {
+
+    @GetMapping("/to1")
+    public String getTo1() {
+        return "redirect:/user/to2";
+    }
+    @GetMapping("/to2")
+    @ResponseBody // Controller有个规矩，成员方法返回的字符串，Spring 会当成“页面名字”去找页面，而不是当成内容直接输出。给目标方法加上 @ResponseBody，返回值是响应体，不是视图名
+    public String getTo2() {
+        return "222";
+    }
+}
+
+```
+
+## 共享域
+
+### request域
+同一次请求有效；`HttpServletRequest接口` 就是 **Request域**
+```java
+@Controller
+@RequestMapping("/user")
+public class SysUserController {
+
+    @GetMapping("/a")
+    public String a(HttpServletRequest request) {
+        request.setAttribute("a1", "123"); // 设置参数
+        return "forward:/user/b";
+    }
+
+    @GetMapping("/b")
+    @ResponseBody
+    public String b(HttpServletRequest request) {
+        System.out.println(request.getAttribute("a1")); // 获取参数
+        return "222";
+    }
+}
+```
+
+### session域
+同一个客户端，多次请求中有效；指的是会话级别；`HttpSession`
+
+```java
+@Controller
+@RequestMapping("/user")
+public class SysUserController {
+    @GetMapping("/a")
+    public String a(HttpSession session) {
+        session.setAttribute("a1", "123");
+        return "forward:/user/b";
+    }
+
+    @GetMapping("/b")
+    @ResponseBody
+    public String b(HttpSession session) {
+        System.out.println(session.getAttribute("a1"));
+        return "222";
+    }
+}
+
+```
 
 
+### application域
+在不同的客户端请求都有效；全局性，整个应用共享；
+
+```java
+@Controller
+@RequestMapping("/user")
+public class SysUserController {
+   @GetMapping("/a")
+   public String a(HttpServletRequest request) {
+      ServletContext context = request.getServletContext();
+      context.setAttribute("a1", "123");
+
+      return "forward:/user/b";
+   }
+
+   @GetMapping("/b")
+   @ResponseBody
+   public String b(HttpServletRequest request) {
+      ServletContext context = request.getServletContext();
+      System.out.println(context.getAttribute("a1"));
+      return "222";
+   }
+}
+```
+
+如果是分布式开发，后面这个三个不用，数据共享的方式采用 Redis；
+
+## cookie
+```java
+
+@Controller
+@RequestMapping("/user")
+public class SysUserController {
+    @GetMapping("/a")
+    public String a(HttpServletRequest request) {
+        ServletContext context = request.getServletContext();
+        context.setAttribute("a1", "123");
+
+        return "forward:/user/b";
+    }
+
+    @GetMapping("/b")
+    @ResponseBody
+    public String b(HttpServletResponse response, HttpServletRequest request) {
+        Cookie[] cookies = request.getCookies();
+        for (Cookie cookie : cookies) {
+            if ("val1".equalsIgnoreCase(cookie.getName())) {
+                System.out.println("cookie 名称：" + cookie.getName());
+                System.out.println("cookie 值：" + cookie.getValue());
+                System.out.println("能获取cookie对的访问路径：" + cookie.getPath()); // Cookie 对服务器上的所有子路径都是可见的。
+                System.out.println("最大使用时间：" + cookie.getMaxAge()); // 默认为 -1，表示 Cookie 将持续存在直到浏览器关闭
+                break;
+            }
+        }
+
+        // 设置cookie
+        Cookie cookie = new Cookie("cookieName", "value1234");
+        cookie.setPath("/"); // 默认
+        cookie.setMaxAge(60 * 60 * 24); // 一天
+        response.addCookie(cookie);
+        return "222";
+    }
+}
+```
 
 
 # 待解决
@@ -6399,3 +6554,6 @@ public String demo(HttpServletRequest request) {
 多线程如何通知主线程；多线程数量的限制；
 
 数据结构；
+
+Tomcat
+
