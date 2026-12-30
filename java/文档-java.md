@@ -6700,6 +6700,11 @@ public class SysUserController {
 ```java
 package com.example.demo01.exception;
 
+import com.example.demo01.status.CommonCodeEnum;
+import com.example.demo01.util.Result;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.lang.NonNull;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -6707,31 +6712,52 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import java.io.IOException;
 
 /**
- * RestControllerAdvice：全局异常处理 ，作用于所有RestController控制器，会自动捕获异常，并将按 ResponseBody 要求返回响应体的方式返回给客户端
- * */
+ * RestControllerAdvice：全局异常处理 ，作用于所有RestController控制器，会自动捕获异常，并将按 ResponseBody要求返回响应体的方式返回给客户端
+ *
+ */
 
 // 全局异常处理，会拦截项目中所有的异常，进行统一处理
 @RestControllerAdvice
 public class GlobalExceptionHandler {
-    // 空指针异常处理
-    @ExceptionHandler(NullPointerException.class)
-    public String handleNullPointerException(@NonNull NullPointerException e) {
-        e.printStackTrace();
-        return e.getMessage();
-    }
-    // IO流异常处理
-    @ExceptionHandler(IOException.class)
-    public String handleIOException(@NonNull IOException e) {
-        e.printStackTrace();
-        return e.getMessage();
-    }
-    // 通用异常处理
-    @ExceptionHandler
-    public String handleException(@NonNull Exception e) {
-        e.printStackTrace();
-        return e.getMessage();
-    }
+   // 未授权异常处理
+   @ExceptionHandler(UnauthorizedException.class)
+   public ResponseEntity<Result> handleUnauthorized(UnauthorizedException e) {
+      System.out.println(e.getMessage());
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+              .body(Result.FAIL(CommonCodeEnum.FAIL));
+   }
+
+   // 空指针异常处理
+   @ExceptionHandler(NullPointerException.class)
+   public ResponseEntity<Result> handleNullPointerException(@NonNull NullPointerException e) {
+      System.out.println(e.getMessage());
+      return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+              .body(Result.FAIL(CommonCodeEnum.FAIL));
+   }
+
+   // IO流异常处理
+   @ExceptionHandler(IOException.class)
+   public ResponseEntity<Result> handleIOException(@NonNull IOException e) {
+      System.out.println(e.getMessage());
+      return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+              .body(Result.FAIL(CommonCodeEnum.FAIL));
+   }
+
+   // 通用异常处理
+   @ExceptionHandler
+   public ResponseEntity<Result> handleException(@NonNull Exception e, @NonNull HttpServletRequest request) {
+      String path = request.getRequestURI();
+      if (path != null && path.contains(".well-known/appspecific/com.chrome.devtools")) {
+         // 直接返回404，不记录日志
+         return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                 .body(Result.FAIL(404, "Not Found"));
+      }
+      System.out.println(e.getMessage());
+      return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+              .body(Result.FAIL(CommonCodeEnum.FAIL));
+   }
 }
+
 
 ```
 
