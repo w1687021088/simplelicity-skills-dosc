@@ -6300,6 +6300,56 @@ public SysUser add(@RequestBody SysUser sysUser) {
 
 
 
+###  @ResponseBody
+告诉 Spring：这个方法的返回值，直接作为 HTTP 响应体写出去，不要当成页面名去找视图。
+不加 @ResponseBody，默认会当成页面名去找视图。
+```java
+@GetMapping("/hello")
+public String hello() {
+    return "222";
+}
+```
+Spring 默认把 "222" 当成**视图名**，去查找 222.html / 222.jsp。找不到就报错，浏览器看不到 "222"。
+
+```java
+@GetMapping("/hello")
+@ResponseBody
+public String hello() {
+return "222";
+}
+```
+Spring 不再找视图，直接把 "222" 写进响应体。浏览器显示 222。
+
+返回对象时，Spring 会用 HttpMessageConverter 把它转成 JSON：
+
+```java
+@GetMapping("/user")
+@ResponseBody
+public SysUser getUser() {
+return new SysUser(); // 自动转成 JSON
+}
+```
+
+它和 **@RestController** 的关系
+```text
+@RestController = @Controller + @ResponseBody
+
+```
+`@Controller`：方法返回值默认当视图名。
+
+`@Controller` + 方法加 `@ResponseBody`：只有这个方法直接输出。
+
+``@RestController``：整个类所有方法都直接输出，等于每个方法都加了` @ResponseBody`。
+
+**forward**:、**redirect**: 是特殊前缀，Spring 认识，所以转发/重定向方法不能加 **@ResponseBody**，否则会被当成普通字符串输出，不跳转。
+
+```java
+@GetMapping("/to1")
+public String to1() {
+    return "forward:/user/to2"; // 不要加 @ResponseBody
+}
+```
+
 ### @RequestHeader
 
 用来**读取 HTTP 请求头（header）里的值**，和 `@RequestParam` 类似，只是数据来源不同。
@@ -6328,6 +6378,8 @@ public List<SysUser> list(
 ```
 
 Spring 会按 header 名把值塞进参数。
+
+
 
 
 
@@ -6371,7 +6423,34 @@ public String demo(HttpServletRequest request) {
 }
 ```
 
+### @RestControllerAdvice
+Spring 提供的异常处理注解，用于全局处理异常。
+```java
+@RestControllerAdvice
+public class GlobalExceptionHandler { ... }
+
+```
+
+默认对所有 Controller生效，不管你是 @Controller 还是 @RestController。
+
+可以缩小范围：
+
+```java
+// 只处理某个包下的 Controller
+@RestControllerAdvice(basePackages = "com.example.user.controller")
+
+// 只处理指定 Controller 类
+@RestControllerAdvice(assignableTypes = {UserController.class, OrderController.class})
+
+// 只处理带某个注解的 Controller
+@RestControllerAdvice(annotations = RestController.class) {}
+```
 基本就是：**方法、URL、参数、头、body、session、cookie、IP** 全在里面。
+
+
+`@ControllerAdvice`：全局异常处理/增强，但方法返回值`默认当视图名`，适合返回页面的老项目。
+
+`@RestControllerAdvice`：多一个 `@ResponseBody`，方法返回值直接写`响应体`，通常转 `JSON`，适合前后端分离。
 
 ### HttpServletResponse
 
@@ -6386,6 +6465,43 @@ public class SysUserController {
     }
 }
 
+```
+
+### ResponseEntity
+Spring 提供的**响应包装器**，让你在返回 body 的同时，控制 HTTP 状态码、响应头。它代表整个 HTTP 响应。
+
+```java
+ResponseEntity.status(HttpStatus.CREATED)   // 状态码
+.header("X-Trace-Id", "abc")        // 响应头
+.body(user);                        // 响应体
+```
+对应 HTTP 响应的：状态行、头、body。
+
+用 `HttpHeaders` 批量设置：
+```java
+HttpHeaders headers = new HttpHeaders();
+headers.set("X-Trace-Id", "abc123");
+headers.setContentType(MediaType.APPLICATION_JSON);
+headers.setCacheControl("no-cache");
+headers.set("X-Tenant-Id", "t001");
+
+return new ResponseEntity<>(user, headers, HttpStatus.OK);
+```
+
+配合自定义 **Result**
+
+```java
+@GetMapping("/user/{id}")
+public ResponseEntity<Result<SysUser>> get(@PathVariable Long id) {
+   SysUser user = userService.getById(id);
+   if (user == null) {
+   return ResponseEntity.ok()
+        .body(Result.fail(40401, "用户不存在")); // HTTP 200，业务码错误
+   }
+   return ResponseEntity.ok()
+      .header("X-Trace-Id", "abc")
+      .body(Result.ok(user));
+}
 ```
 
 ## 转发与重定向
@@ -6547,6 +6663,47 @@ public class SysUserController {
     }
 }
 ```
+
+## 异常处理
+```java
+package com.example.demo01.exception;
+
+import org.springframework.lang.NonNull;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+import java.io.IOException;
+
+/**
+ * RestControllerAdvice：全局异常处理 ，作用于所有RestController控制器，会自动捕获异常，并将按 ResponseBody 要求返回响应体的方式返回给客户端
+ * */
+
+// 全局异常处理，会拦截项目中所有的异常，进行统一处理
+@RestControllerAdvice
+public class GlobalExceptionHandler {
+    // 空指针异常处理
+    @ExceptionHandler(NullPointerException.class)
+    public String handleNullPointerException(@NonNull NullPointerException e) {
+        e.printStackTrace();
+        return e.getMessage();
+    }
+    // IO流异常处理
+    @ExceptionHandler(IOException.class)
+    public String handleIOException(@NonNull IOException e) {
+        e.printStackTrace();
+        return e.getMessage();
+    }
+    // 通用异常处理
+    @ExceptionHandler
+    public String handleException(@NonNull Exception e) {
+        e.printStackTrace();
+        return e.getMessage();
+    }
+}
+
+```
+
+
 
 
 # 待解决
