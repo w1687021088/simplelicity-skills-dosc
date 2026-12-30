@@ -2351,6 +2351,38 @@ public class Test {
 }
 ```
 
+### 继承
+
+```java
+public interface CodeEnum {
+    Integer getCode();
+    String getMessage();
+}
+```
+后续其他枚举继承它
+```java
+
+import lombok.Getter;
+
+/**
+ * 公共状态码
+ */
+@Getter
+public enum CommonCodeEnum implements CodeEnum {
+    SUCCESS(0, "操作成功"), FAIL(10001, "系统异常");
+    private final Integer code;
+    private final String message;
+
+    CommonCodeEnum(Integer code, String message) {
+        this.code = code;
+        this.message = message;
+    }
+
+}
+
+```
+利用面向对象多态的思想，方便后续方法参数入参；
+
 ### 实战
 
 ``` java
